@@ -1,0 +1,15 @@
+# Xcode & Swift
+.DS_Store
+*.xcuserstate
+*.xcuserdatad/
+DerivedData/
+.build/
+.swiftpm/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Node / WebExtension builds
+node_modules/
+dist/
+*.log
