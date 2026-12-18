@@ -11,7 +11,7 @@ struct DayAutopsyApp: App {
         Window("DayAutopsy — Reality Mirror", id: "reality-mirror") {
             MirrorDashboardView(monitor: monitor, licenseManager: licenseManager)
         }
-        .defaultSize(width: 1020, height: 740)
+        .defaultSize(width: 1040, height: 760)
 
         MenuBarExtra {
             VStack(alignment: .leading, spacing: 12) {
@@ -26,6 +26,7 @@ struct DayAutopsyApp: App {
                             Text(monitor.currentDomain)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                     }
                     Spacer()
@@ -39,8 +40,8 @@ struct DayAutopsyApp: App {
 
                 HStack(spacing: 10) {
                     statPill(label: "Focus", value: WorkspaceMonitor.formatCompactDuration(monitor.focusSecondsToday), color: .green)
-                    statPill(label: "Drift", value: WorkspaceMonitor.formatCompactDuration(monitor.driftSecondsToday), color: .red)
-                    statPill(label: "Escapes", value: "\(monitor.escapeCountToday)", color: .orange)
+                    statPill(label: monitor.mirrorModeEnabled ? "Off-Track" : "Drift", value: WorkspaceMonitor.formatCompactDuration(monitor.driftSecondsToday), color: monitor.driftColor)
+                    statPill(label: "Score", value: "\(monitor.selectedFocusScore)%", color: .blue)
                 }
 
                 VStack(spacing: 8) {
@@ -53,16 +54,29 @@ struct DayAutopsyApp: App {
                     }
                     .liquidGlassButton(prominent: true)
 
-                    Button {
-                        monitor.toggleMonitoring()
-                    } label: {
-                        Label(
-                            monitor.isRunning ? "Pause Tracking" : "Resume Tracking",
-                            systemImage: monitor.isRunning ? "pause.circle" : "play.circle"
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        Button {
+                            monitor.toggleMonitoring()
+                        } label: {
+                            Label(
+                                monitor.isRunning ? "Pause" : "Resume",
+                                systemImage: monitor.isRunning ? "pause.circle" : "play.circle"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .liquidGlassButton()
+
+                        Button {
+                            monitor.mirrorModeEnabled.toggle()
+                        } label: {
+                            Label(
+                                monitor.mirrorModeEnabled ? "Mirror" : "Standard",
+                                systemImage: "circle.lefthalf.filled"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .liquidGlassButton()
                     }
-                    .liquidGlassButton()
 
                     Button(role: .destructive) {
                         NSApplication.shared.terminate(nil)
@@ -75,7 +89,7 @@ struct DayAutopsyApp: App {
                 }
             }
             .padding(14)
-            .frame(width: 280)
+            .frame(width: 288)
         } label: {
             Text(monitor.statusBadge)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))

@@ -2,8 +2,8 @@ import AppKit
 import Foundation
 
 enum BrowserInspector {
-    /// AppleScript templates for Safari / Orion (WebKit) and Chromium-based browsers.
-    private static let scriptByBundleID: [String: String] = [
+    /// AppleScript URL templates for Safari / Orion (WebKit) and Chromium-based browsers.
+    private static let urlScriptByBundleID: [String: String] = [
         // WebKit browsers
         "com.apple.Safari": "tell application \"Safari\" to if (count of windows) > 0 then get URL of current tab of front window",
         "com.apple.SafariTechnologyPreview": "tell application \"Safari Technology Preview\" to if (count of windows) > 0 then get URL of current tab of front window",
@@ -20,6 +20,26 @@ enum BrowserInspector {
         "org.chromium.Chromium": "tell application \"Chromium\" to if (count of windows) > 0 then get URL of active tab of front window",
         "net.imput.helium": "tell application \"Helium\" to if (count of windows) > 0 then get URL of active tab of front window",
         "com.sigmaos.sigmaos.macos": "tell application \"SigmaOS\" to if (count of windows) > 0 then get URL of active tab of front window"
+    ]
+
+    /// AppleScript title templates for context-aware classification (e.g., YouTube lectures vs. doomscrolling).
+    private static let titleScriptByBundleID: [String: String] = [
+        // WebKit browsers
+        "com.apple.Safari": "tell application \"Safari\" to if (count of windows) > 0 then get name of current tab of front window",
+        "com.apple.SafariTechnologyPreview": "tell application \"Safari Technology Preview\" to if (count of windows) > 0 then get name of current tab of front window",
+        "com.kagi.kagimacOS": "tell application \"Orion\" to if (count of windows) > 0 then get name of current tab of front window",
+
+        // Chromium-based browsers
+        "com.google.Chrome": "tell application \"Google Chrome\" to if (count of windows) > 0 then get title of active tab of front window",
+        "com.google.Chrome.canary": "tell application \"Google Chrome Canary\" to if (count of windows) > 0 then get title of active tab of front window",
+        "company.thebrowser.Browser": "tell application \"Arc\" to if (count of windows) > 0 then get title of active tab of front window",
+        "com.brave.Browser": "tell application \"Brave Browser\" to if (count of windows) > 0 then get title of active tab of front window",
+        "com.microsoft.edgemac": "tell application \"Microsoft Edge\" to if (count of windows) > 0 then get title of active tab of front window",
+        "com.vivaldi.Vivaldi": "tell application \"Vivaldi\" to if (count of windows) > 0 then get title of active tab of front window",
+        "com.operasoftware.Opera": "tell application \"Opera\" to if (count of windows) > 0 then get title of active tab of front window",
+        "org.chromium.Chromium": "tell application \"Chromium\" to if (count of windows) > 0 then get title of active tab of front window",
+        "net.imput.helium": "tell application \"Helium\" to if (count of windows) > 0 then get title of active tab of front window",
+        "com.sigmaos.sigmaos.macos": "tell application \"SigmaOS\" to if (count of windows) > 0 then get title of active tab of front window"
     ]
 
     /// Fallback matching by localized app name for forks whose bundle ID varies.
@@ -45,7 +65,7 @@ enum BrowserInspector {
     ]
 
     static func isSupportedBrowser(bundleIdentifier: String, appName: String = "") -> Bool {
-        if scriptByBundleID[bundleIdentifier] != nil || titleOnlyBrowserBundleIDs.contains(bundleIdentifier) {
+        if urlScriptByBundleID[bundleIdentifier] != nil || titleOnlyBrowserBundleIDs.contains(bundleIdentifier) {
             return true
         }
         let lower = appName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -53,21 +73,23 @@ enum BrowserInspector {
     }
 
     static func activeDomainOrLabel(for bundleIdentifier: String, appName: String) -> String? {
-        if let domain = activeDomain(for: bundleIdentifier, appName: appName) {
-            return domain
+        let context = activeContext(for: bundleIdentifier, appName: appName)
+        if !context.domain.isEmpty {
+            return context.domain
         }
+        return context.title.isEmpty ? nil : context.title
+    }
 
-        // Fallback to frontmost window title for Firefox/Zen or when AppleScript isn't permitted
-        if let title = frontWindowTitle(for: appName), !title.isEmpty {
-            return title
-        }
-
-        return nil
+    /// Returns both normalized domain and active tab/window title so mixed sites like YouTube can be classified by context.
+    static func activeContext(for bundleIdentifier: String, appName: String) -> (domain: String, title: String) {
+        let domain = activeDomain(for: bundleIdentifier, appName: appName) ?? ""
+        let title = activeTabTitle(for: bundleIdentifier, appName: appName) ?? frontWindowTitle(for: appName) ?? ""
+        return (domain, title)
     }
 
     static func activeURL(for bundleIdentifier: String, appName: String = "") -> String? {
         let source: String
-        if let matched = scriptByBundleID[bundleIdentifier] {
+        if let matched = urlScriptByBundleID[bundleIdentifier] {
             source = matched
         } else {
             let cleanName = appName.replacingOccurrences(of: "\"", with: "")
@@ -78,22 +100,23 @@ enum BrowserInspector {
             source = "tell application \"\(cleanName)\" to if (count of windows) > 0 then get URL of active tab of front window"
         }
 
-        var error: NSDictionary?
-        guard let script = NSAppleScript(source: source) else {
-            return nil
+        return runAppleScript(source)
+    }
+
+    static func activeTabTitle(for bundleIdentifier: String, appName: String = "") -> String? {
+        let source: String
+        if let matched = titleScriptByBundleID[bundleIdentifier] {
+            source = matched
+        } else {
+            let cleanName = appName.replacingOccurrences(of: "\"", with: "")
+            let lower = cleanName.lowercased()
+            guard chromiumAppNames.contains(lower) else {
+                return nil
+            }
+            source = "tell application \"\(cleanName)\" to if (count of windows) > 0 then get title of active tab of front window"
         }
 
-        let result = script.executeAndReturnError(&error)
-        if error != nil {
-            return nil
-        }
-
-        guard let urlString = result.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !urlString.isEmpty else {
-            return nil
-        }
-
-        return urlString
+        return runAppleScript(source)
     }
 
     static func activeDomain(for bundleIdentifier: String, appName: String = "") -> String? {
@@ -123,6 +146,20 @@ enum BrowserInspector {
         end tell
         """
 
+        guard let rawTitle = runAppleScript(source) else {
+            return nil
+        }
+
+        // Clean browser suffixes like " — Mozilla Firefox"
+        let trimmed = rawTitle
+            .replacingOccurrences(of: " — Mozilla Firefox", with: "")
+            .replacingOccurrences(of: " — Zen Browser", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return trimmed.count > 64 ? String(trimmed.prefix(64)) + "…" : trimmed
+    }
+
+    private static func runAppleScript(_ source: String) -> String? {
         var error: NSDictionary?
         guard let script = NSAppleScript(source: source) else {
             return nil
@@ -133,17 +170,11 @@ enum BrowserInspector {
             return nil
         }
 
-        guard let rawTitle = result.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawTitle.isEmpty else {
+        guard let value = result.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
             return nil
         }
 
-        // Clean browser suffixes like " — Mozilla Firefox"
-        let trimmed = rawTitle
-            .replacingOccurrences(of: " — Mozilla Firefox", with: "")
-            .replacingOccurrences(of: " — Zen Browser", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return trimmed.count > 48 ? String(trimmed.prefix(48)) + "…" : trimmed
+        return value
     }
 }

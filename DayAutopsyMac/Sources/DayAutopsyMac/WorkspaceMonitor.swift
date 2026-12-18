@@ -53,19 +53,40 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var idleSeconds: Int = 0
     @Published var currentAppName: String = "—"
     @Published var currentDomain: String = ""
+    @Published var currentTitle: String = ""
     @Published var currentCategory: AttentionCategory = .neutralUtility
     @Published var focusSecondsToday: Int = 0
     @Published var driftSecondsToday: Int = 0
     @Published var neutralSecondsToday: Int = 0
     @Published var escapeCountToday: Int = 0
     @Published var longestFocusStreakSeconds: Int = 0
+    @Published var continuousDriftSeconds: Int = 0
+    @Published var showDriftBanner: Bool = false
     @Published var selectedRange: HistoryRange = .today
     @Published private(set) var allEvents: [AttentionEvent] = []
     @Published var eventsToday: [AttentionEvent] = []
     @Published var activeBlueprint: ReferenceBlueprint = .medicalExamHighYield
     @Published private(set) var customOverrides: [String: String] = [:]
 
+    // User preferences (persisted in UserDefaults)
+    @Published var mirrorModeEnabled: Bool {
+        didSet { UserDefaults.standard.set(mirrorModeEnabled, forKey: mirrorModeDefaultsKey) }
+    }
+    @Published var sortChronological: Bool {
+        didSet { UserDefaults.standard.set(sortChronological, forKey: sortChronologicalDefaultsKey) }
+    }
+    @Published var driftNudgeEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(driftNudgeEnabled, forKey: driftNudgeDefaultsKey)
+            if !driftNudgeEnabled { showDriftBanner = false }
+        }
+    }
+    @Published var receiptHideAppNames: Bool {
+        didSet { UserDefaults.standard.set(receiptHideAppNames, forKey: receiptPrivacyDefaultsKey) }
+    }
+
     let idleThresholdSeconds: TimeInterval = 120.0
+    let driftNudgeThresholdSeconds: Int = 600 // 10 minutes continuous drift
 
     let anchorAppNames: Set<String> = [
         "preview",
@@ -86,6 +107,27 @@ final class WorkspaceMonitor: ObservableObject {
         "cerebellumacademy.com",
         "damsdelhi.com",
         "doctutorials.com"
+    ]
+
+    /// Domains where tab title determines whether the session is Focus (e.g., medical lecture) or Drift.
+    let contextAwareDomains: Set<String> = [
+        "youtube.com",
+        "youtu.be",
+        "m.youtube.com"
+    ]
+
+    /// Keywords in tab titles that promote a context-aware site (like YouTube) from Drift to Deep Focus.
+    let focusTitleKeywords: [String] = [
+        "marrow", "prepladder", "cerebellum", "dams", "doctutorials",
+        "anki", "neet", "ini-cet", "inicet", "rapid revision",
+        "pathology", "pharmacology", "microbiology", "anatomy", "physiology",
+        "biochemistry", "medicine", "surgery", "pediatrics", "paediatrics",
+        "obg", "gynecology", "obstetrics", "radiology", "psychiatry",
+        "dermatology", "psm", "community medicine", "fmt", "forensic",
+        "ent", "ophthalmology", "orthopedics", "orthopaedics", "anesthesia",
+        "anaesthesia", "qbank", "grand test", "pyq", "mcq", "lecture",
+        "usmle", "first aid", "sketchy", "pathoma", "boards and beyond",
+        "ninja nerd", "osmosis", "armando", "clinical case", "ecg"
     ]
 
     let driftAppNames: Set<String> = [
@@ -119,6 +161,10 @@ final class WorkspaceMonitor: ObservableObject {
     ]
 
     private let overridesDefaultsKey = "dayautopsy.category.overrides"
+    private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
+    private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
+    private let driftNudgeDefaultsKey = "dayautopsy.nudge.enabled"
+    private let receiptPrivacyDefaultsKey = "dayautopsy.receipt.hideApps"
 
     private var timer: Timer?
     private var appSwitchObserver: NSObjectProtocol?
@@ -126,6 +172,7 @@ final class WorkspaceMonitor: ObservableObject {
     private var lastObservedCategory: AttentionCategory = .neutralUtility
     private var lastTickDate: Date = Date()
     private var ticksSinceSave: Int = 0
+    private var driftNudgeSnoozedUntil: Date = .distantPast
 
     #if ENABLE_SWIFTDATA
     private let modelContainer: ModelContainer?
@@ -134,11 +181,32 @@ final class WorkspaceMonitor: ObservableObject {
     private let storageURL: URL
     #endif
 
+    // MARK: - Palette helpers (respects Mirror Mode)
+
+    var driftColor: Color {
+        mirrorModeEnabled ? Color(red: 0.48, green: 0.54, blue: 0.68) : .red
+    }
+
+    var driftTitle: String {
+        mirrorModeEnabled ? "Off-Track Time" : "Drift Time"
+    }
+
+    var escapeTitle: String {
+        mirrorModeEnabled ? "Context Shifts" : "Attention Escapes"
+    }
+
     // MARK: - Menu Bar Readouts (Always Today)
 
     var statusBadge: String {
-        let base = "● \(Self.formatCompactDuration(focusSecondsToday))  ○ \(Self.formatCompactDuration(driftSecondsToday))  ↗ \(escapeCountToday)"
-        return isIdle ? "\(base)  AFK" : base
+        if !isRunning {
+            return "○ Paused"
+        }
+        if isIdle {
+            return "● AFK · \(Self.formatCompactDuration(focusSecondsToday))"
+        }
+        let targetRaw = currentDomain.isEmpty ? currentAppName : currentDomain
+        let shortTarget = Self.shortLabel(targetRaw)
+        return "● \(selectedFocusScore)% · \(shortTarget)"
     }
 
     var statusColor: Color {
@@ -149,7 +217,7 @@ final class WorkspaceMonitor: ObservableObject {
         case .deepFocus:
             return .green
         case .drift:
-            return .red
+            return driftColor
         case .neutralUtility:
             return .orange
         }
@@ -175,6 +243,13 @@ final class WorkspaceMonitor: ObservableObject {
             }
             return allEvents.filter { $0.timestamp >= startOfWindow }
         }
+    }
+
+    var sortedDisplayedEvents: [AttentionEvent] {
+        if sortChronological {
+            return selectedEvents.sorted { $0.timestamp < $1.timestamp }
+        }
+        return selectedEvents.sorted { $0.timestamp > $1.timestamp }
     }
 
     var selectedStats: (focusSeconds: Int, driftSeconds: Int, neutralSeconds: Int, escapes: Int, bestStreakSeconds: Int) {
@@ -203,6 +278,14 @@ final class WorkspaceMonitor: ObservableObject {
         let stats = selectedStats
         let tracked = stats.focusSeconds + stats.driftSeconds
         guard tracked > 0 else { return "Warming Up" }
+        if mirrorModeEnabled {
+            switch selectedFocusScore {
+            case 80...100: return "Steady"
+            case 55...79: return "Balanced"
+            case 30...54: return "Scattered"
+            default: return "Observing"
+            }
+        }
         switch selectedFocusScore {
         case 80...100: return "Locked In"
         case 55...79: return "Solid Rhythm"
@@ -307,11 +390,29 @@ final class WorkspaceMonitor: ObservableObject {
     }
 
     var topTargets: [AttentionTargetSummary] {
+        groupedTargets(from: selectedEvents)
+            .prefix(6)
+            .map { $0 }
+    }
+
+    /// Rize-style inbox: uncategorized apps/domains (.neutralUtility) that haven't been manually tagged yet.
+    var uncategorizedTargets: [AttentionTargetSummary] {
+        groupedTargets(from: selectedEvents)
+            .filter { target in
+                target.category == .neutralUtility
+                    && customOverrides[target.key] == nil
+                    && target.totalSeconds >= 10
+            }
+            .prefix(5)
+            .map { $0 }
+    }
+
+    private func groupedTargets(from events: [AttentionEvent]) -> [AttentionTargetSummary] {
         var grouped: [String: (displayName: String, detail: String, seconds: Int, category: AttentionCategory)] = [:]
 
-        for event in selectedEvents {
+        for event in events {
             let key = overrideKey(appName: event.appName, domain: event.domainOrTitle)
-            let displayName = event.domainOrTitle.isEmpty ? event.appName : event.domainOrTitle
+            let displayName = event.domainOrTitle.isEmpty ? event.appName : normalizedDomainRoot(event.domainOrTitle)
             let detail = event.domainOrTitle.isEmpty ? "App" : event.appName
             if let existing = grouped[key] {
                 grouped[key] = (
@@ -341,14 +442,19 @@ final class WorkspaceMonitor: ObservableObject {
                 )
             }
             .sorted { $0.totalSeconds > $1.totalSeconds }
-            .prefix(6)
-            .map { $0 }
     }
 
     init() {
-        if let saved = UserDefaults.standard.dictionary(forKey: overridesDefaultsKey) as? [String: String] {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.dictionary(forKey: overridesDefaultsKey) as? [String: String] {
             self.customOverrides = saved
         }
+        self.mirrorModeEnabled = defaults.bool(forKey: mirrorModeDefaultsKey)
+        self.sortChronological = defaults.bool(forKey: sortChronologicalDefaultsKey)
+        self.driftNudgeEnabled = defaults.object(forKey: driftNudgeDefaultsKey) == nil
+            ? true
+            : defaults.bool(forKey: driftNudgeDefaultsKey)
+        self.receiptHideAppNames = defaults.bool(forKey: receiptPrivacyDefaultsKey)
 
         #if ENABLE_SWIFTDATA
         let schema = Schema([AttentionEvent.self])
@@ -418,6 +524,8 @@ final class WorkspaceMonitor: ObservableObject {
         isRunning = false
         isIdle = false
         idleSeconds = 0
+        continuousDriftSeconds = 0
+        showDriftBanner = false
         timer?.invalidate()
         timer = nil
 
@@ -437,6 +545,11 @@ final class WorkspaceMonitor: ObservableObject {
         }
     }
 
+    func snoozeDriftNudge(minutes: Int = 15) {
+        driftNudgeSnoozedUntil = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        showDriftBanner = false
+    }
+
     func setCategory(_ category: AttentionCategory, forKey key: String) {
         let normalizedKey = key.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         customOverrides[normalizedKey] = category.rawValue
@@ -444,7 +557,7 @@ final class WorkspaceMonitor: ObservableObject {
 
         var previousCategory: AttentionCategory = .neutralUtility
         for event in allEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
-            let newCategory = classify(appName: event.appName, domain: event.domainOrTitle)
+            let newCategory = classify(appName: event.appName, domain: event.domainOrTitle, title: "")
             event.category = newCategory
             event.isEscapeFromFocus = (previousCategory == .deepFocus && newCategory == .drift)
             previousCategory = newCategory
@@ -461,12 +574,38 @@ final class WorkspaceMonitor: ObservableObject {
     }
 
     func overrideKey(appName: String, domain: String) -> String {
-        let normalizedDomain = domain.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        if !normalizedDomain.isEmpty {
-            return "domain:\(normalizedDomain)"
+        let cleanDomain = normalizedDomainRoot(domain).lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanDomain.isEmpty {
+            return "domain:\(cleanDomain)"
         }
         let normalizedApp = appName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         return "app:\(normalizedApp)"
+    }
+
+    /// Collapses full URLs, paths, or "www." prefixes to a clean domain root for accurate rollups.
+    private func normalizedDomainRoot(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "" }
+
+        // Preserve synthetic "youtube.com · Study" tag
+        if value.contains(" · Study") {
+            return value
+        }
+
+        if let url = URL(string: value), let host = url.host, !host.isEmpty {
+            value = host
+        } else if value.contains("/"), let first = value.split(separator: "/").first {
+            // Only strip path if it looks like a domain (contains a dot and no spaces)
+            if first.contains(".") && !first.contains(" ") {
+                value = String(first)
+            }
+        }
+
+        let lower = value.lowercased()
+        if lower.hasPrefix("www.") {
+            return String(value.dropFirst(4))
+        }
+        return value
     }
 
     private func isSelfApp(bundleIdentifier: String, appName: String) -> Bool {
@@ -494,6 +633,8 @@ final class WorkspaceMonitor: ObservableObject {
         idleSeconds = Int(idle.rounded())
         if idle >= idleThresholdSeconds {
             isIdle = true
+            continuousDriftSeconds = 0
+            showDriftBanner = false
             return
         } else if isIdle {
             isIdle = false
@@ -507,17 +648,26 @@ final class WorkspaceMonitor: ObservableObject {
                 return
             }
 
-            let domain = BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName)
-                ? (BrowserInspector.activeDomainOrLabel(for: bundleID, appName: appName) ?? "")
-                : ""
+            let context = resolveContext(bundleID: bundleID, appName: appName)
 
             if let event = currentEvent,
                event.bundleIdentifier == bundleID,
-               event.domainOrTitle == domain {
+               event.domainOrTitle == context.label {
                 event.durationSeconds += delta
             } else {
-                recordSwitch(bundleIdentifier: bundleID, appName: appName, domain: domain, at: now)
+                recordSwitch(bundleIdentifier: bundleID, appName: appName, label: context.label, title: context.title, at: now)
                 currentEvent?.durationSeconds += delta
+            }
+
+            // Soft Drift Intervention tracker
+            if currentCategory == .drift {
+                continuousDriftSeconds += delta
+                if driftNudgeEnabled && continuousDriftSeconds >= driftNudgeThresholdSeconds && now >= driftNudgeSnoozedUntil {
+                    showDriftBanner = true
+                }
+            } else {
+                continuousDriftSeconds = 0
+                showDriftBanner = false
             }
         }
 
@@ -538,28 +688,54 @@ final class WorkspaceMonitor: ObservableObject {
             return
         }
 
-        let domain = BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName)
-            ? (BrowserInspector.activeDomainOrLabel(for: bundleID, appName: appName) ?? "")
-            : ""
+        let context = resolveContext(bundleID: bundleID, appName: appName)
 
         if let current = currentEvent,
            current.bundleIdentifier == bundleID,
-           current.domainOrTitle == domain {
+           current.domainOrTitle == context.label {
             return
         }
 
-        recordSwitch(bundleIdentifier: bundleID, appName: appName, domain: domain, at: Date())
+        recordSwitch(bundleIdentifier: bundleID, appName: appName, label: context.label, title: context.title, at: Date())
     }
 
-    private func recordSwitch(bundleIdentifier: String, appName: String, domain: String, at timestamp: Date) {
-        let category = classify(appName: appName, domain: domain)
+    private func resolveContext(bundleID: String, appName: String) -> (label: String, title: String) {
+        guard BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName) else {
+            return ("", "")
+        }
+
+        let ctx = BrowserInspector.activeContext(for: bundleID, appName: appName)
+        let rootDomain = normalizedDomainRoot(ctx.domain)
+
+        // Promote YouTube/mixed-use tabs to a clean "domain · Study" label when a lecture keyword matches.
+        if !rootDomain.isEmpty,
+           contextAwareDomains.contains(where: { matchesDomain(rootDomain.lowercased(), target: $0) }),
+           isStudyTitle(ctx.title) {
+            return ("\(rootDomain) · Study", ctx.title)
+        }
+
+        if !rootDomain.isEmpty {
+            return (rootDomain, ctx.title)
+        }
+
+        return (ctx.title, ctx.title)
+    }
+
+    private func isStudyTitle(_ title: String) -> Bool {
+        let lower = title.lowercased()
+        guard !lower.isEmpty else { return false }
+        return focusTitleKeywords.contains { lower.contains($0) }
+    }
+
+    private func recordSwitch(bundleIdentifier: String, appName: String, label: String, title: String, at timestamp: Date) {
+        let category = classify(appName: appName, domain: label, title: title)
         let isEscape = (lastObservedCategory == .deepFocus && category == .drift)
 
         let event = AttentionEvent(
             timestamp: timestamp,
             bundleIdentifier: bundleIdentifier,
             appName: appName,
-            domainOrTitle: domain,
+            domainOrTitle: label,
             category: category,
             durationSeconds: 0,
             isEscapeFromFocus: isEscape
@@ -567,7 +743,8 @@ final class WorkspaceMonitor: ObservableObject {
 
         currentEvent = event
         currentAppName = appName
-        currentDomain = domain
+        currentDomain = label
+        currentTitle = title
         currentCategory = category
         lastObservedCategory = category
 
@@ -579,10 +756,11 @@ final class WorkspaceMonitor: ObservableObject {
         refreshTodayTotals()
     }
 
-    func classify(appName: String, domain: String) -> AttentionCategory {
+    func classify(appName: String, domain: String, title: String = "") -> AttentionCategory {
         let normalizedApp = appName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedDomain = domain.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedDomain = normalizedDomainRoot(domain).lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
 
+        // Explicit user override always wins
         if !normalizedDomain.isEmpty,
            let raw = customOverrides["domain:\(normalizedDomain)"],
            let override = AttentionCategory(rawValue: raw) {
@@ -593,6 +771,16 @@ final class WorkspaceMonitor: ObservableObject {
             return override
         }
 
+        // Study-tagged YouTube or matching tab title -> Deep Focus
+        if normalizedDomain.hasSuffix(" · study") {
+            return .deepFocus
+        }
+        if !normalizedDomain.isEmpty,
+           contextAwareDomains.contains(where: { matchesDomain(normalizedDomain, target: $0) }),
+           isStudyTitle(title) {
+            return .deepFocus
+        }
+
         if !normalizedDomain.isEmpty {
             if anchorDomains.contains(where: { matchesDomain(normalizedDomain, target: $0) }) {
                 return .deepFocus
@@ -600,6 +788,11 @@ final class WorkspaceMonitor: ObservableObject {
             if driftDomains.contains(where: { matchesDomain(normalizedDomain, target: $0) }) {
                 return .drift
             }
+        }
+
+        // Window-title keyword fallback for Firefox/Zen when domain isn't exposed
+        if !normalizedDomain.isEmpty && isStudyTitle(normalizedDomain) {
+            return .deepFocus
         }
 
         if anchorAppNames.contains(normalizedApp) {
@@ -737,6 +930,18 @@ final class WorkspaceMonitor: ObservableObject {
             try? data.write(to: storageURL, options: .atomic)
         }
         #endif
+    }
+
+    static func shortLabel(_ raw: String) -> String {
+        let clean = raw
+            .replacingOccurrences(of: "www.", with: "")
+            .replacingOccurrences(of: ".com", with: "")
+            .replacingOccurrences(of: ".org", with: "")
+            .replacingOccurrences(of: ".net", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty { return "Idle" }
+        let capitalized = clean.prefix(1).uppercased() + clean.dropFirst()
+        return capitalized.count > 14 ? String(capitalized.prefix(14)) + "…" : capitalized
     }
 
     static func formatCompactDuration(_ totalSeconds: Int) -> String {

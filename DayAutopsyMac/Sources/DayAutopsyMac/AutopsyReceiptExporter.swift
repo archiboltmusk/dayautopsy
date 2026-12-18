@@ -16,8 +16,21 @@ struct AutopsyReceiptCardView: View {
     let blueprint: ReferenceBlueprint
     let events: [AttentionEvent]
     let topTargets: [AttentionTargetSummary]
+    let hideAppNames: Bool
+    let mirrorMode: Bool
+
+    private var driftAccent: Color {
+        mirrorMode ? Color(red: 0.48, green: 0.54, blue: 0.68) : .red
+    }
 
     private var accentColor: Color {
+        if mirrorMode {
+            switch focusScore {
+            case 80...100: return .green
+            case 55...79: return .teal
+            default: return Color(red: 0.58, green: 0.65, blue: 0.78)
+            }
+        }
         switch focusScore {
         case 80...100: return .green
         case 55...79: return .blue
@@ -40,6 +53,9 @@ struct AutopsyReceiptCardView: View {
         if tracked == 0 {
             return "Fresh start — switch into Anki, Marrow, or a PDF to begin logging."
         }
+        if mirrorMode {
+            return "Observed \(WorkspaceMonitor.formatCompactDuration(focusSeconds)) of deep focus with a \(WorkspaceMonitor.formatCompactDuration(bestStreakSeconds)) best streak."
+        }
         if escapes >= 8 {
             return "High fragmentation: \(escapes) Focus → Drift escapes broke your study blocks."
         }
@@ -57,7 +73,7 @@ struct AutopsyReceiptCardView: View {
             // Header
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("DAYAUTOPSY · REALITY RECEIPT")
+                    Text(hideAppNames ? "DAYAUTOPSY · STUDY RECEIPT (PRIVATE)" : "DAYAUTOPSY · REALITY RECEIPT")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(.secondary)
                     Text("\(rangeLabel) — \(dateString)")
@@ -83,8 +99,8 @@ struct AutopsyReceiptCardView: View {
             // Stats row
             HStack(spacing: 12) {
                 statTile("DEEP FOCUS", WorkspaceMonitor.formatDetailedDuration(focusSeconds), .green)
-                statTile("DRIFT TIME", WorkspaceMonitor.formatDetailedDuration(driftSeconds), .red)
-                statTile("ESCAPES", "\(escapes)", .orange)
+                statTile(mirrorMode ? "OFF-TRACK" : "DRIFT TIME", WorkspaceMonitor.formatDetailedDuration(driftSeconds), driftAccent)
+                statTile(mirrorMode ? "SHIFTS" : "ESCAPES", "\(escapes)", .orange)
                 statTile("BEST STREAK", WorkspaceMonitor.formatCompactDuration(bestStreakSeconds), .blue)
             }
 
@@ -104,19 +120,19 @@ struct AutopsyReceiptCardView: View {
                 miniTelemetryStrip
             }
 
-            // Top targets
+            // Top targets (privacy-redacted if hideAppNames is true)
             if !topTargets.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("TOP APPS & SITES")
+                    Text(hideAppNames ? "TOP SESSIONS (APP NAMES HIDDEN)" : "TOP APPS & SITES")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(.secondary)
 
-                    ForEach(topTargets.prefix(3)) { target in
+                    ForEach(Array(topTargets.prefix(3).enumerated()), id: \.element.id) { idx, target in
                         HStack {
                             Circle()
                                 .fill(categoryColor(target.category))
                                 .frame(width: 7, height: 7)
-                            Text(target.displayName)
+                            Text(hideAppNames ? "Protected \(categoryLabel(target.category)) #\(idx + 1)" : target.displayName)
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
@@ -139,8 +155,8 @@ struct AutopsyReceiptCardView: View {
 
             // Footer
             HStack {
-                Text("100% local · Zero cloud telemetry")
-                    .font(.system(size: 11, design: .monospaced))
+                Text("100% local · Zero cloud telemetry · Zero screenshots")
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text("DayAutopsy for macOS")
@@ -232,14 +248,22 @@ struct AutopsyReceiptCardView: View {
         switch category {
         case .deepFocus: return .green
         case .neutralUtility: return Color.gray.opacity(0.6)
-        case .drift: return .red
+        case .drift: return driftAccent
+        }
+    }
+
+    private func categoryLabel(_ category: AttentionCategory) -> String {
+        switch category {
+        case .deepFocus: return "Focus"
+        case .neutralUtility: return "Utility"
+        case .drift: return mirrorMode ? "Off-Track" : "Drift"
         }
     }
 }
 
 @MainActor
 enum AutopsyReceiptExporter {
-    static func exportPNG(monitor: WorkspaceMonitor) {
+    static func exportPNG(monitor: WorkspaceMonitor, hideAppNames: Bool? = nil) {
         let formatter = DateFormatter()
         formatter.dateFormat = "d MMM yyyy"
         let dateString = formatter.string(from: Date())
@@ -248,6 +272,7 @@ enum AutopsyReceiptExporter {
         fileFormatter.dateFormat = "yyyy-MM-dd"
         let fileDate = fileFormatter.string(from: Date())
 
+        let redact = hideAppNames ?? monitor.receiptHideAppNames
         let stats = monitor.selectedStats
         let card = AutopsyReceiptCardView(
             rangeLabel: monitor.selectedRange.rawValue,
@@ -262,7 +287,9 @@ enum AutopsyReceiptExporter {
             twinDeltaMinutes: monitor.twinDeltaMinutes,
             blueprint: monitor.activeBlueprint,
             events: monitor.selectedEvents,
-            topTargets: monitor.topTargets
+            topTargets: monitor.topTargets,
+            hideAppNames: redact,
+            mirrorMode: monitor.mirrorModeEnabled
         )
         .environment(\.colorScheme, .dark)
 
@@ -278,8 +305,9 @@ enum AutopsyReceiptExporter {
             return
         }
 
+        let suffix = redact ? "-Private" : ""
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "DayAutopsy-Receipt-\(fileDate).png"
+        panel.nameFieldStringValue = "DayAutopsy-Receipt-\(fileDate)\(suffix).png"
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
 
