@@ -372,6 +372,15 @@ struct MirrorDashboardView: View {
                 onUnlockPro: { licenseManager.showLicenseSheet = true }
             )
 
+            ReferenceTwinProgressCard(
+                blueprint: monitor.activeBlueprint,
+                actualFocusSeconds: stats.focusSeconds,
+                selectedRange: monitor.selectedRange,
+                isPro: licenseManager.isPro,
+                mirrorMode: monitor.mirrorModeEnabled,
+                onUnlockPro: { licenseManager.showLicenseSheet = true }
+            )
+
             // Compact Top Apps preview with real macOS icons
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
