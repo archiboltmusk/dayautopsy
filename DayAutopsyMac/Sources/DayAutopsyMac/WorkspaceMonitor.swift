@@ -82,6 +82,9 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var longestFocusStreakSeconds: Int = 0
     @Published var continuousDriftSeconds: Int = 0
     @Published var showDriftBanner: Bool = false
+    @Published var recoveryRemainingSeconds: Int = 0
+    @Published var recoveryCompletedToday: Int = 0
+    @Published var lastFocusApp: (bundleID: String, appName: String)? = nil
     @Published var selectedRange: HistoryRange = .today
     @Published private(set) var allEvents: [AttentionEvent] = []
     @Published var eventsToday: [AttentionEvent] = []
@@ -217,12 +220,21 @@ final class WorkspaceMonitor: ObservableObject {
 
     // MARK: - Menu Bar Readouts (Always Today)
 
+    var protocolBrief: ProtocolBrief {
+        RecoveryProtocolEngine.evaluate(monitor: self)
+    }
+
     var statusBadge: String {
         if !isRunning {
             return "○ Paused"
         }
         if isIdle {
             return "● AFK · \(Self.formatCompactDuration(focusSecondsToday))"
+        }
+        if recoveryRemainingSeconds > 0 {
+            let m = recoveryRemainingSeconds / 60
+            let s = recoveryRemainingSeconds % 60
+            return String(format: "● %02d:%02d · Recovery", m, s)
         }
         let targetRaw = currentDomain.isEmpty ? currentAppName : currentDomain
         let shortTarget = Self.shortLabel(targetRaw)
@@ -570,6 +582,23 @@ final class WorkspaceMonitor: ObservableObject {
         showDriftBanner = false
     }
 
+    func startRecoveryBlock(minutes: Int = 25, switchToAnchor: Bool = true) {
+        recoveryRemainingSeconds = max(60, minutes * 60)
+        showDriftBanner = false
+        continuousDriftSeconds = 0
+
+        if switchToAnchor, let anchor = lastFocusApp,
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: anchor.bundleID) {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
+        }
+    }
+
+    func cancelRecoveryBlock() {
+        recoveryRemainingSeconds = 0
+    }
+
     func setCategory(_ category: AttentionCategory, forKey key: String) {
         let normalizedKey = key.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         customOverrides[normalizedKey] = category.rawValue
@@ -687,6 +716,19 @@ final class WorkspaceMonitor: ObservableObject {
             } else {
                 recordSwitch(bundleIdentifier: bundleID, appName: appName, label: context.label, title: context.title, at: now)
                 currentEvent?.durationSeconds += delta
+            }
+
+            // Remember most recent Deep Focus anchor app for 1-click Return to Focus
+            if currentCategory == .deepFocus {
+                lastFocusApp = (bundleID: bundleID, appName: appName)
+            }
+
+            // Live 25m Recovery Block countdown (automatically paused when idle)
+            if recoveryRemainingSeconds > 0 {
+                recoveryRemainingSeconds = max(0, recoveryRemainingSeconds - delta)
+                if recoveryRemainingSeconds == 0 {
+                    recoveryCompletedToday += 1
+                }
             }
 
             // Soft Drift Intervention tracker

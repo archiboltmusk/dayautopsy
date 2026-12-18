@@ -306,6 +306,8 @@ struct MirrorDashboardView: View {
                 .frame(maxWidth: .infinity)
             }
 
+            protocolBriefCard(monitor.protocolBrief)
+
             DualTrackDNAStripView(
                 blueprint: monitor.activeBlueprint,
                 events: monitor.selectedEvents,
@@ -637,15 +639,75 @@ struct MirrorDashboardView: View {
         .liquidGlassCard(cornerRadius: 16)
     }
 
+    private func protocolBriefCard(_ brief: ProtocolBrief) -> some View {
+        let accent = brief.severity.accentColor(mirrorMode: monitor.mirrorModeEnabled)
+        return HStack(alignment: .top, spacing: 14) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent)
+                .frame(width: 3)
+                .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(brief.headline)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    if monitor.recoveryCompletedToday > 0 {
+                        Text("\(monitor.recoveryCompletedToday) sprint\(monitor.recoveryCompletedToday == 1 ? "" : "s") completed")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.green)
+                    }
+                }
+
+                Text(brief.evidence)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(Array(brief.steps.enumerated()), id: \.offset) { idx, step in
+                        HStack(alignment: .top, spacing: 6) {
+                            Text("\(idx + 1).")
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(accent)
+                            Text(step)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            Spacer(minLength: 8)
+
+            if let label = brief.primaryActionLabel {
+                Button(label) {
+                    if monitor.recoveryRemainingSeconds > 0 {
+                        monitor.cancelRecoveryBlock()
+                    } else {
+                        monitor.startRecoveryBlock(minutes: brief.recoveryMinutes, switchToAnchor: true)
+                    }
+                }
+                .liquidGlassButton(prominent: monitor.recoveryRemainingSeconds == 0)
+                .tint(monitor.recoveryRemainingSeconds > 0 ? .secondary : .green)
+            }
+        }
+        .padding(16)
+        .liquidGlassCard(cornerRadius: 18, tint: accent)
+    }
+
     private var driftInterventionBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.uturn.backward.circle.fill")
-                .font(.title3)
-                .foregroundStyle(monitor.mirrorModeEnabled ? .teal : .orange)
+        let brief = monitor.protocolBrief
+        let accent = brief.severity.accentColor(mirrorMode: monitor.mirrorModeEnabled)
+        return HStack(alignment: .center, spacing: 12) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent)
+                .frame(width: 3, height: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(WorkspaceMonitor.formatCompactDuration(monitor.continuousDriftSeconds)) continuous \(monitor.mirrorModeEnabled ? "off-track time" : "drift") detected")
+                Text(brief.headline)
                     .font(.subheadline.weight(.semibold))
-                Text("No guilt — ready to jump back into your current focus block?")
+                Text(brief.evidence)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -654,14 +716,14 @@ struct MirrorDashboardView: View {
                 monitor.snoozeDriftNudge(minutes: 15)
             }
             .liquidGlassButton()
-            Button("Got it") {
-                monitor.showDriftBanner = false
+            Button("Return to Focus (25m)") {
+                monitor.startRecoveryBlock(minutes: 25, switchToAnchor: true)
             }
             .liquidGlassButton(prominent: true)
             .tint(.green)
         }
         .padding(14)
-        .liquidGlassCard(cornerRadius: 16, tint: monitor.mirrorModeEnabled ? .teal : .orange)
+        .liquidGlassCard(cornerRadius: 16, tint: accent)
     }
 
     private func quickTagButton(_ label: String, active: Bool, tint: Color, action: @escaping () -> Void) -> some View {

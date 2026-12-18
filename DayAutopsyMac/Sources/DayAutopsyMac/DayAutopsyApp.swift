@@ -53,7 +53,38 @@ struct DayAutopsyApp: App {
                     statPill(label: "Score", value: "\(monitor.selectedFocusScore)%", color: .blue)
                 }
 
+                // Live deterministic status brief (zero gimmick)
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(monitor.protocolBrief.severity.accentColor(mirrorMode: monitor.mirrorModeEnabled))
+                        .frame(width: 2.5, height: 18)
+                    Text(monitor.protocolBrief.headline)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.05)))
+
                 VStack(spacing: 8) {
+                    Button {
+                        if monitor.recoveryRemainingSeconds > 0 {
+                            monitor.cancelRecoveryBlock()
+                        } else {
+                            monitor.startRecoveryBlock(minutes: 25, switchToAnchor: true)
+                        }
+                    } label: {
+                        Label(
+                            monitor.recoveryRemainingSeconds > 0 ? "Cancel Recovery Sprint" : "Start 25m Recovery Block",
+                            systemImage: monitor.recoveryRemainingSeconds > 0 ? "stop.circle" : "timer"
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .liquidGlassButton(prominent: true)
+                    .tint(monitor.recoveryRemainingSeconds > 0 ? .secondary : .green)
+
                     Button {
                         openWindow(id: "reality-mirror")
                         NSApp.activate(ignoringOtherApps: true)
@@ -61,7 +92,7 @@ struct DayAutopsyApp: App {
                         Label("Open Reality Mirror", systemImage: "rectangle.split.2x1")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .liquidGlassButton(prominent: true)
+                    .liquidGlassButton()
 
                     HStack(spacing: 8) {
                         Button {

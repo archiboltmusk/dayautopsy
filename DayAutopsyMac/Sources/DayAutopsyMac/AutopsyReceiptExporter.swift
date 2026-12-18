@@ -18,6 +18,8 @@ struct AutopsyReceiptCardView: View {
     let topTargets: [AttentionTargetSummary]
     let hideAppNames: Bool
     let mirrorMode: Bool
+    let briefHeadline: String
+    let briefEvidence: String
 
     private var driftAccent: Color {
         mirrorMode ? Color(red: 0.48, green: 0.54, blue: 0.68) : .red
@@ -45,27 +47,7 @@ struct AutopsyReceiptCardView: View {
         let h = absMin / 60
         let m = absMin % 60
         let fmt = h > 0 ? "\(h)h \(m)m" : "\(m)m"
-        return twinDeltaMinutes > 0 ? "+\(fmt) ahead of Twin" : "-\(fmt) behind Twin"
-    }
-
-    private var verdict: String {
-        let tracked = focusSeconds + driftSeconds
-        if tracked == 0 {
-            return "Fresh start — switch into Anki, Marrow, or a PDF to begin logging."
-        }
-        if mirrorMode {
-            return "Observed \(WorkspaceMonitor.formatCompactDuration(focusSeconds)) of deep focus with a \(WorkspaceMonitor.formatCompactDuration(bestStreakSeconds)) best streak."
-        }
-        if escapes >= 8 {
-            return "High fragmentation: \(escapes) Focus → Drift escapes broke your study blocks."
-        }
-        if driftSeconds > focusSeconds {
-            return "Drift outpaced Deep Focus by \(WorkspaceMonitor.formatCompactDuration(driftSeconds - focusSeconds)). Protect your next block."
-        }
-        if focusScore >= 80 {
-            return "Clean execution — sustained deep focus with minimal drift."
-        }
-        return "\(WorkspaceMonitor.formatCompactDuration(focusSeconds)) deep focus logged with \(escapes) escapes. Tighten your longest streak tomorrow."
+        return twinDeltaMinutes > 0 ? "+\(fmt) ahead of Twin" : "−\(fmt) behind Twin"
     }
 
     var body: some View {
@@ -145,13 +127,18 @@ struct AutopsyReceiptCardView: View {
                 }
             }
 
-            // Verdict box
-            Text("“\(verdict)”")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.92))
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
+            // Forensic Brief box (zero gimmick — derived from live ProtocolBrief)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(briefHeadline.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(accentColor)
+                Text(briefEvidence)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
 
             // Footer
             HStack {
@@ -274,6 +261,7 @@ enum AutopsyReceiptExporter {
 
         let redact = hideAppNames ?? monitor.receiptHideAppNames
         let stats = monitor.selectedStats
+        let brief = monitor.protocolBrief
         let card = AutopsyReceiptCardView(
             rangeLabel: monitor.selectedRange.rawValue,
             dateString: dateString,
@@ -289,7 +277,9 @@ enum AutopsyReceiptExporter {
             events: monitor.selectedEvents,
             topTargets: monitor.topTargets,
             hideAppNames: redact,
-            mirrorMode: monitor.mirrorModeEnabled
+            mirrorMode: monitor.mirrorModeEnabled,
+            briefHeadline: brief.headline,
+            briefEvidence: brief.evidence
         )
         .environment(\.colorScheme, .dark)
 
