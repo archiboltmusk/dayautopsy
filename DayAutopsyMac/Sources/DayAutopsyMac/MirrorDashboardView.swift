@@ -3,6 +3,8 @@ import SwiftUI
 
 struct MirrorDashboardView: View {
     @ObservedObject var monitor: WorkspaceMonitor
+    @ObservedObject var licenseManager: LicenseManager
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
 
     var body: some View {
         ScrollView {
@@ -41,7 +43,9 @@ struct MirrorDashboardView: View {
 
                 DualTrackDNAStripView(
                     blueprint: monitor.activeBlueprint,
-                    events: monitor.eventsToday
+                    events: monitor.eventsToday,
+                    isPro: licenseManager.isPro,
+                    onUnlockPro: { licenseManager.showLicenseSheet = true }
                 )
 
                 recentSwitchesSection
@@ -50,6 +54,20 @@ struct MirrorDashboardView: View {
         }
         .frame(minWidth: 760, minHeight: 540)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if !hasCompletedOnboarding {
+                licenseManager.showOnboardingSheet = true
+            }
+        }
+        .sheet(isPresented: $licenseManager.showOnboardingSheet) {
+            OnboardingView {
+                hasCompletedOnboarding = true
+                licenseManager.showOnboardingSheet = false
+            }
+        }
+        .sheet(isPresented: $licenseManager.showLicenseSheet) {
+            LicenseView(licenseManager: licenseManager)
+        }
     }
 
     private var header: some View {
@@ -63,6 +81,18 @@ struct MirrorDashboardView: View {
             }
 
             Spacer()
+
+            Button {
+                licenseManager.showLicenseSheet = true
+            } label: {
+                Label(
+                    licenseManager.isPro ? licenseManager.tier.rawValue : "Upgrade to Pro",
+                    systemImage: licenseManager.isPro ? "checkmark.seal.fill" : "lock.open"
+                )
+                .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .tint(licenseManager.isPro ? .green : .blue)
 
             HStack(spacing: 6) {
                 Circle()

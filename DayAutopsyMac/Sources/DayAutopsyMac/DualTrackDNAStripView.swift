@@ -4,6 +4,8 @@ import SwiftUI
 struct DualTrackDNAStripView: View {
     let blueprint: ReferenceBlueprint
     let events: [AttentionEvent]
+    var isPro: Bool = true
+    var onUnlockPro: (() -> Void)? = nil
 
     private let startHour: Double = 6.0
     private let endHour: Double = 24.0
@@ -34,8 +36,24 @@ struct DualTrackDNAStripView: View {
                                 .offset(x: x)
                                 .help("\(block.title) (\(block.timeRangeFormatted)) — \(block.note)")
                         }
+                        .blur(radius: isPro ? 0 : 3)
+                        .opacity(isPro ? 1 : 0.45)
 
                         nowMarker(width: width)
+
+                        if !isPro {
+                            Button {
+                                onUnlockPro?()
+                            } label: {
+                                Label("Unlock Reference Twin (Pro)", systemImage: "lock.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(Color(nsColor: .windowBackgroundColor).opacity(0.92)))
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        }
                     }
                     .frame(height: 28)
                     .clipped()

@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct DayAutopsyApp: App {
     @StateObject private var monitor = WorkspaceMonitor()
+    @StateObject private var licenseManager = LicenseManager()
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
@@ -23,9 +24,9 @@ struct DayAutopsyApp: App {
                         }
                     }
                     Spacer()
-                    Text(monitor.isRunning ? "Live" : "Paused")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(monitor.isRunning ? .green : .secondary)
+                    Text(licenseManager.isPro ? licenseManager.tier.rawValue : "Free")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(licenseManager.isPro ? .green : .secondary)
                 }
 
                 Divider()
@@ -78,7 +79,7 @@ struct DayAutopsyApp: App {
         .menuBarExtraStyle(.window)
 
         Window("DayAutopsy — Reality Mirror", id: "reality-mirror") {
-            MirrorDashboardView(monitor: monitor)
+            MirrorDashboardView(monitor: monitor, licenseManager: licenseManager)
         }
         .defaultSize(width: 920, height: 640)
     }
