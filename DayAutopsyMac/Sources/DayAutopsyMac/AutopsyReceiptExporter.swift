@@ -306,4 +306,126 @@ enum AutopsyReceiptExporter {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
+
+    static func exportYPTProofPNG(monitor: WorkspaceMonitor) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMM yyyy"
+        let dateString = formatter.string(from: Date())
+
+        let fileFormatter = DateFormatter()
+        fileFormatter.dateFormat = "yyyy-MM-dd"
+        let fileDate = fileFormatter.string(from: Date())
+
+        let stats = monitor.selectedStats
+        let card = YPTProofCardView(
+            dateString: dateString,
+            blueprintShortName: monitor.activeBlueprint.shortName,
+            focusSeconds: stats.focusSeconds,
+            bestStreakSeconds: stats.bestStreakSeconds,
+            mcqsToday: monitor.mcqsSolvedToday,
+            mcqGoal: monitor.dailyMcqGoal,
+            mcqStreakDays: monitor.mcqStreakDays,
+            focusScore: monitor.selectedFocusScore
+        )
+        .environment(\.colorScheme, .dark)
+
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 2.0
+
+        guard let cgImage = renderer.cgImage else { return }
+        let bitmapRep = NSBitmapImageRep(cgImage: cgImage)
+        guard let pngData = bitmapRep.representation(using: .png, properties: [:]) else { return }
+
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "DayAutopsy-CheckIn-\(fileDate).png"
+        panel.allowedContentTypes = [.png]
+        panel.canCreateDirectories = true
+
+        if panel.runModal() == .OK, let url = panel.url {
+            try? pngData.write(to: url, options: .atomic)
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+}
+
+struct YPTProofCardView: View {
+    let dateString: String
+    let blueprintShortName: String
+    let focusSeconds: Int
+    let bestStreakSeconds: Int
+    let mcqsToday: Int
+    let mcqGoal: Int
+    let mcqStreakDays: Int
+    let focusScore: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("DAILY STUDY CHECK-IN")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.green)
+                    Text(dateString)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Text(blueprintShortName)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+            }
+
+            HStack(spacing: 12) {
+                proofTile("DEEP FOCUS", WorkspaceMonitor.formatDetailedDuration(focusSeconds), .green)
+                proofTile("MCQS SOLVED", "\(mcqsToday) / \(mcqGoal)", .cyan)
+            }
+
+            HStack(spacing: 12) {
+                proofTile("BEST STREAK", WorkspaceMonitor.formatCompactDuration(bestStreakSeconds), .blue)
+                proofTile("MCQ STREAK", "\(mcqStreakDays)d", .orange)
+                proofTile("SCORE", "\(focusScore)%", .green)
+            }
+
+            HStack {
+                Text("Verified locally · App names hidden")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("DayAutopsy")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .padding(24)
+        .frame(width: 460)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.08, green: 0.10, blue: 0.12), Color(red: 0.04, green: 0.05, blue: 0.07)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func proofTile(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.05)))
+    }
 }

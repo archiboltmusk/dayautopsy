@@ -50,7 +50,27 @@ struct DayAutopsyApp: App {
                 HStack(spacing: 10) {
                     statPill(label: "Focus", value: WorkspaceMonitor.formatCompactDuration(monitor.focusSecondsToday), color: .green)
                     statPill(label: monitor.mirrorModeEnabled ? "Off-Track" : "Drift", value: WorkspaceMonitor.formatCompactDuration(monitor.driftSecondsToday), color: monitor.driftColor)
-                    statPill(label: "Score", value: "\(monitor.selectedFocusScore)%", color: .blue)
+                    statPill(label: "MCQs", value: "\(monitor.mcqsSolvedToday)", color: .cyan)
+                }
+
+                // Quick MCQ Counter row
+                HStack(spacing: 6) {
+                    Text("\(monitor.mcqsSolvedToday)/\(monitor.dailyMcqGoal) Qs")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("+25") { monitor.addMCQs(25) }
+                        .font(.caption2.weight(.bold))
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .liquidGlassCapsule(tint: .cyan)
+                    Button("+50") { monitor.addMCQs(50) }
+                        .font(.caption2.weight(.bold))
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .liquidGlassCapsule(tint: .cyan)
                 }
 
                 // Live deterministic status brief (zero gimmick)

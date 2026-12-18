@@ -97,6 +97,16 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var launchAtLoginError: String? = nil
     @Published var showDeleteConfirmation: Bool = false
 
+    // Indian medical prep state (100% local UserDefaults)
+    @Published private(set) var subjectLastTouched: [String: Date] = [:]
+    @Published private(set) var mcqHistory: [String: Int] = [:]
+    @Published var dailyMcqGoal: Int = 100
+    @Published private(set) var grandTests: [GrandTestEntry] = []
+    @Published var gtCorrectsDraft: String = ""
+    @Published var gtWeakSubject1: MedicalSubject = .medicine
+    @Published var gtWeakSubject2: MedicalSubject = .surgery
+    @Published var gtWeakSubject3: MedicalSubject = .pathology
+
     // User preferences (persisted in UserDefaults)
     @Published var mirrorModeEnabled: Bool {
         didSet { UserDefaults.standard.set(mirrorModeEnabled, forKey: mirrorModeDefaultsKey) }
@@ -191,6 +201,10 @@ final class WorkspaceMonitor: ObservableObject {
 
     private let overridesDefaultsKey = "dayautopsy.category.overrides"
     private let keywordsDefaultsKey = "dayautopsy.study.keywords"
+    private let subjectLastTouchedKey = "dayautopsy.medical.subjectLastTouched"
+    private let mcqHistoryKey = "dayautopsy.medical.mcqHistory"
+    private let mcqGoalKey = "dayautopsy.medical.mcqGoal"
+    private let grandTestsKey = "dayautopsy.medical.grandTests"
     private let blueprintDefaultsKey = "dayautopsy.blueprint.name"
     private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
     private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
@@ -492,6 +506,21 @@ final class WorkspaceMonitor: ObservableObject {
         if let savedKeywords = defaults.stringArray(forKey: keywordsDefaultsKey) {
             self.customKeywords = savedKeywords
         }
+        if let savedSubjectsData = defaults.data(forKey: subjectLastTouchedKey),
+           let decodedSubjects = try? JSONDecoder().decode([String: Date].self, from: savedSubjectsData) {
+            self.subjectLastTouched = decodedSubjects
+        }
+        if let savedMcqHistory = defaults.dictionary(forKey: mcqHistoryKey) as? [String: Int] {
+            self.mcqHistory = savedMcqHistory
+        }
+        let savedGoal = defaults.integer(forKey: mcqGoalKey)
+        if savedGoal > 0 {
+            self.dailyMcqGoal = savedGoal
+        }
+        if let savedGTData = defaults.data(forKey: grandTestsKey),
+           let decodedGTs = try? JSONDecoder().decode([GrandTestEntry].self, from: savedGTData) {
+            self.grandTests = decodedGTs
+        }
         if #available(macOS 13.0, *) {
             self.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
         }
@@ -719,6 +748,91 @@ final class WorkspaceMonitor: ObservableObject {
         #endif
     }
 
+    // MARK: - Indian Medical Prep (Subject Decay, Daily MCQs, Grand Tests)
+
+    private static func dayKey(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    var mcqsSolvedToday: Int {
+        mcqHistory[Self.dayKey(for: Date()), default: 0]
+    }
+
+    var mcqStreakDays: Int {
+        let calendar = Calendar.current
+        var streak = 0
+        var checkDate = calendar.startOfDay(for: Date())
+        while mcqHistory[Self.dayKey(for: checkDate), default: 0] > 0 {
+            streak += 1
+            guard let prev = calendar.date(byAdding: .day, value: -1, to: checkDate) else { break }
+            checkDate = prev
+        }
+        return streak
+    }
+
+    var subjectDecayRows: [SubjectDecayRow] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return MedicalSubject.allCases.map { subject in
+            let last = subjectLastTouched[subject.rawValue]
+            let days = last.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: today).day }
+            return SubjectDecayRow(subject: subject, lastTouched: last, daysAgo: days)
+        }
+        .sorted { lhs, rhs in
+            switch (lhs.daysAgo, rhs.daysAgo) {
+            case (nil, nil): return lhs.subject.rawValue < rhs.subject.rawValue
+            case (nil, _): return true
+            case (_, nil): return false
+            case let (l?, r?): return l == r ? lhs.subject.rawValue < rhs.subject.rawValue : l > r
+            }
+        }
+    }
+
+    func addMCQs(_ delta: Int) {
+        let key = Self.dayKey(for: Date())
+        let updated = max(0, mcqHistory[key, default: 0] + delta)
+        mcqHistory[key] = updated
+        UserDefaults.standard.set(mcqHistory, forKey: mcqHistoryKey)
+        objectWillChange.send()
+    }
+
+    func resetMCQsToday() {
+        let key = Self.dayKey(for: Date())
+        mcqHistory[key] = 0
+        UserDefaults.standard.set(mcqHistory, forKey: mcqHistoryKey)
+        objectWillChange.send()
+    }
+
+    func markSubjectStudied(_ subject: MedicalSubject, at date: Date = Date()) {
+        subjectLastTouched[subject.rawValue] = date
+        if let data = try? JSONEncoder().encode(subjectLastTouched) {
+            UserDefaults.standard.set(data, forKey: subjectLastTouchedKey)
+        }
+        objectWillChange.send()
+    }
+
+    func addGrandTest() {
+        guard let corrects = Int(gtCorrectsDraft.trimmingCharacters(in: .whitespaces)) else { return }
+        let uniqueWeak = Array(Set([gtWeakSubject1.rawValue, gtWeakSubject2.rawValue, gtWeakSubject3.rawValue])).sorted()
+        let entry = GrandTestEntry(date: Date(), corrects: corrects, weakSubjects: uniqueWeak)
+        grandTests.append(entry)
+        gtCorrectsDraft = ""
+        if let data = try? JSONEncoder().encode(grandTests) {
+            UserDefaults.standard.set(data, forKey: grandTestsKey)
+        }
+        objectWillChange.send()
+    }
+
+    func removeGrandTest(id: UUID) {
+        grandTests.removeAll { $0.id == id }
+        if let data = try? JSONEncoder().encode(grandTests) {
+            UserDefaults.standard.set(data, forKey: grandTestsKey)
+        }
+        objectWillChange.send()
+    }
+
     func deleteAllData() {
         #if ENABLE_SWIFTDATA
         for event in allEvents {
@@ -733,6 +847,10 @@ final class WorkspaceMonitor: ObservableObject {
         eventsToday.removeAll()
         customOverrides.removeAll()
         customKeywords.removeAll()
+        subjectLastTouched.removeAll()
+        mcqHistory.removeAll()
+        grandTests.removeAll()
+        gtCorrectsDraft = ""
         keywordDraft = ""
         currentEvent = nil
         lastFocusApp = nil
@@ -750,6 +868,10 @@ final class WorkspaceMonitor: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: overridesDefaultsKey)
         defaults.removeObject(forKey: keywordsDefaultsKey)
+        defaults.removeObject(forKey: subjectLastTouchedKey)
+        defaults.removeObject(forKey: mcqHistoryKey)
+        defaults.removeObject(forKey: mcqGoalKey)
+        defaults.removeObject(forKey: grandTestsKey)
         defaults.removeObject(forKey: blueprintDefaultsKey)
         activeBlueprint = .medicalExamHighYield
         objectWillChange.send()

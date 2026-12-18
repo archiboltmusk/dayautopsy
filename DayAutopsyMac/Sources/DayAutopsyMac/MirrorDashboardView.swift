@@ -299,6 +299,18 @@ struct MirrorDashboardView: View {
             .frame(width: 210)
 
             Menu {
+                Button("+10 MCQs") { monitor.addMCQs(10) }
+                Button("+25 MCQs") { monitor.addMCQs(25) }
+                Button("+50 MCQs") { monitor.addMCQs(50) }
+                Divider()
+                Button("Reset Today's MCQs", role: .destructive) { monitor.resetMCQsToday() }
+            } label: {
+                Label("\(monitor.mcqsSolvedToday)/\(monitor.dailyMcqGoal) Qs", systemImage: "checklist")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+            }
+            .liquidGlassButton()
+
+            Menu {
                 Button {
                     AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: false)
                 } label: {
@@ -308,6 +320,12 @@ struct MirrorDashboardView: View {
                     AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: true)
                 } label: {
                     Label("Export Anonymous PNG (Hide Apps)", systemImage: "eye.slash")
+                }
+                Divider()
+                Button {
+                    AutopsyReceiptExporter.exportYPTProofPNG(monitor: monitor)
+                } label: {
+                    Label("Export Group Check-In (YPT)", systemImage: "person.2.badge.key")
                 }
             } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
@@ -553,6 +571,8 @@ struct MirrorDashboardView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+
+            GrandTestAndDecaySection(monitor: monitor)
         }
     }
 

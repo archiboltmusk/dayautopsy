@@ -71,7 +71,8 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
     public static let allPresets: [ReferenceBlueprint] = [
         .medicalExamHighYield,
         .postDutySalvage,
-        .grandTestDay
+        .grandTestDay,
+        .maintenanceDay
     ]
 
     public static let medicalExamHighYield = ReferenceBlueprint(
@@ -255,6 +256,63 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 endHour: 19.5,
                 category: .neutralUtility,
                 note: "Export weekly Receipt PNG and close study tabs."
+            )
+        ]
+    )
+
+    public static let maintenanceDay = ReferenceBlueprint(
+        name: "Maintenance / Burnout Day",
+        shortName: "Burnout (4.0h)",
+        subtitle: "10:00–17:00 minimum-viable rhythm to protect consistency",
+        blocks: [
+            ReferenceBlock(
+                title: "Due Reviews & Volatile Cards",
+                startHour: 10.0,
+                endHour: 11.0,
+                category: .deepFocus,
+                note: "1h light recall only — Anki due cards or one BTR page."
+            ),
+            ReferenceBlock(
+                title: "Guilt-Free Break & Meal",
+                startHour: 11.0,
+                endHour: 12.5,
+                category: .neutralUtility,
+                note: "Sunlight, lunch, zero comparison scrolling."
+            ),
+            ReferenceBlock(
+                title: "Light Concept Consolidation",
+                startHour: 12.5,
+                endHour: 14.0,
+                category: .deepFocus,
+                note: "1.5h familiar notes or rapid revision — no new heavy topics."
+            ),
+            ReferenceBlock(
+                title: "Rest & Walk",
+                startHour: 14.0,
+                endHour: 15.0,
+                category: .neutralUtility,
+                note: "Physical reset away from desk."
+            ),
+            ReferenceBlock(
+                title: "Timed PYQ Module (50 Qs)",
+                startHour: 15.0,
+                endHour: 16.0,
+                category: .deepFocus,
+                note: "Keep MCQ muscle memory warm without overloading."
+            ),
+            ReferenceBlock(
+                title: "Error-Log Patch & Shutdown",
+                startHour: 16.0,
+                endHour: 16.5,
+                category: .deepFocus,
+                note: "Review misses from today's 50 Qs, then stop clean."
+            ),
+            ReferenceBlock(
+                title: "Full Evening Off",
+                startHour: 16.5,
+                endHour: 17.0,
+                category: .neutralUtility,
+                note: "Bank the 4.0h win so tomorrow starts recovered."
             )
         ]
     )
