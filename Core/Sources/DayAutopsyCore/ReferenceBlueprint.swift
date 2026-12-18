@@ -76,30 +76,30 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
     ]
 
     public static let medicalExamHighYield = ReferenceBlueprint(
-        name: "INI-CET / NEET-PG High-Yield Rhythm",
-        shortName: "Full Day (11.8h)",
-        subtitle: "07:00–23:00 Reference Twin blueprint",
+        name: "INI-CET / NEET-PG Realistic 10h Rhythm",
+        shortName: "Full Day (10.0h)",
+        subtitle: "07:30–22:30 Reddit topper-verified routine (no 14h burnout)",
         blocks: [
             ReferenceBlock(
-                title: "Morning High-Yield Recall",
-                startHour: 7.0,
+                title: "Anki Due Reviews (Capped)",
+                startHour: 7.5,
                 endHour: 9.0,
                 category: .deepFocus,
-                note: "Anki reviews and BTR volatile tables before any feed exposure."
+                note: "Clear due Anki cards (i_anki / MangoMedic / AIR 54) before any feed. Cap retention ~0.8 so cards never swallow the day."
             ),
             ReferenceBlock(
                 title: "Breakfast & Reset",
                 startHour: 9.0,
                 endHour: 9.5,
                 category: .neutralUtility,
-                note: "Hydrate, eat, screen-free transition."
+                note: "Hydrate, eat, zero scrolling transition."
             ),
             ReferenceBlock(
-                title: "Core Subject Deep Block",
+                title: "Core RR & BTR Annotation",
                 startHour: 9.5,
                 endHour: 12.0,
                 category: .deepFocus,
-                note: "Primary textbook / Goodnotes annotation block."
+                note: "Marrow RR / PrepLadder / BTR single-source read in GoodNotes or Preview. No switching platforms."
             ),
             ReferenceBlock(
                 title: "Short Stretch Break",
@@ -109,60 +109,60 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Stand up, walk, eye reset."
             ),
             ReferenceBlock(
-                title: "MCQ & PYQ Sprint",
+                title: "Custom Module (All Tags)",
                 startHour: 12.25,
                 endHour: 13.5,
                 category: .deepFocus,
-                note: "Timed custom module + option-elimination review."
+                note: "25–50 rotating MCQs across 3 subjects (Marrow QBank / Reflex PYQs) + option-elimination review."
             ),
             ReferenceBlock(
                 title: "Lunch & Decompression",
                 startHour: 13.5,
-                endHour: 14.75,
+                endHour: 15.0,
                 category: .neutralUtility,
-                note: "Meal and brief rest without endless scrolling."
+                note: "Full break after lunch — protects afternoon retention."
             ),
             ReferenceBlock(
-                title: "Integrated Notes & Images",
-                startHour: 14.75,
+                title: "First Aid / Visual Recall",
+                startHour: 15.0,
                 endHour: 17.0,
                 category: .deepFocus,
-                note: "Radiopaedia, Osmosis, AMBOSS, and PDF consolidation."
+                note: "Pathoma, Sketchy Micro/Pharm, Radiopaedia, or volatile tables for 1st/2nd yr INI-CET depth."
             ),
             ReferenceBlock(
-                title: "Evening Walk / Tea",
+                title: "Gym / Walk & Tea",
                 startHour: 17.0,
-                endHour: 17.75,
+                endHour: 18.0,
                 category: .neutralUtility,
-                note: "Sunlight and physical reset."
+                note: "Physical reset — toppers protect workouts 3–5×/week to prevent burnout."
             ),
             ReferenceBlock(
-                title: "Error-Log & Active Recall",
-                startHour: 17.75,
-                endHour: 20.0,
+                title: "PYQ Sprint & Error Book",
+                startHour: 18.0,
+                endHour: 19.75,
                 category: .deepFocus,
-                note: "Incorrect MCQ notebook + rapid image recall."
+                note: "Timed 50–100 PYQs (Reflex / Marrow). Log every wrong & guessed question in your Error Book."
             ),
             ReferenceBlock(
-                title: "Dinner & Reset",
-                startHour: 20.0,
+                title: "Dinner & Unplug",
+                startHour: 19.75,
                 endHour: 21.0,
                 category: .neutralUtility,
-                note: "Unplug from desk and recharge."
+                note: "Full screen-free meal and rest."
             ),
             ReferenceBlock(
-                title: "Nightly Consolidation",
+                title: "Nightly Error-Book Recall",
                 startHour: 21.0,
-                endHour: 22.5,
+                endHour: 22.0,
                 category: .deepFocus,
-                note: "High-yield revision cards and next-day target lock."
+                note: "Skim today's Error Book misses + one volatile BTR sheet, then lock tomorrow's 3 subjects."
             ),
             ReferenceBlock(
-                title: "Wind-Down & Autopsy",
-                startHour: 22.5,
-                endHour: 23.0,
+                title: "Wind-Down & Sleep Protection",
+                startHour: 22.0,
+                endHour: 22.5,
                 category: .neutralUtility,
-                note: "Review Dual-Track DNA Strip and set tomorrow's rule."
+                note: "Check Mirror Timeline, export YPT Check-In, sleep 7.5–8h."
             )
         ]
     )

@@ -143,8 +143,13 @@ final class WorkspaceMonitor: ObservableObject {
     let anchorAppNames: Set<String> = [
         "preview",
         "goodnotes",
+        "notability",
+        "pdf expert",
+        "skim",
         "anki",
-        "obsidian"
+        "obsidian",
+        "notion",
+        "books"
     ]
 
     let anchorDomains: Set<String> = [
@@ -153,12 +158,17 @@ final class WorkspaceMonitor: ObservableObject {
         "radiopaedia.org",
         "osmosis.org",
         "amboss.com",
+        "uworld.com",
+        "sketchy.com",
+        "pathoma.com",
+        "ankiweb.net",
         // Indian NEET-PG / INI-CET platforms
         "marrow.com",
         "prepladder.com",
         "cerebellumacademy.com",
         "damsdelhi.com",
-        "doctutorials.com"
+        "doctutorials.com",
+        "reflexprep.com"
     ]
 
     /// Domains where tab title determines whether the session is Focus (e.g., medical lecture) or Drift.
@@ -170,14 +180,15 @@ final class WorkspaceMonitor: ObservableObject {
 
     /// Keywords in tab titles that promote a context-aware site (like YouTube) from Drift to Deep Focus.
     let focusTitleKeywords: [String] = [
-        "marrow", "prepladder", "cerebellum", "dams", "doctutorials",
-        "anki", "neet", "ini-cet", "inicet", "rapid revision",
+        "marrow", "prepladder", "cerebellum", "dams", "doctutorials", "reflex", "btr",
+        "anki", "mangomedic", "i_anki", "panacea", "neet", "ini-cet", "inicet", "rapid revision",
         "pathology", "pharmacology", "microbiology", "anatomy", "physiology",
         "biochemistry", "medicine", "surgery", "pediatrics", "paediatrics",
         "obg", "gynecology", "obstetrics", "radiology", "psychiatry",
         "dermatology", "psm", "community medicine", "fmt", "forensic",
         "ent", "ophthalmology", "orthopedics", "orthopaedics", "anesthesia",
-        "anaesthesia", "qbank", "grand test", "pyq", "mcq", "lecture",
+        "anaesthesia", "qbank", "grand test", "pyq", "mcq", "lecture", "custom module",
+        "error book", "mistake notebook", "zainab vora",
         "usmle", "first aid", "sketchy", "pathoma", "boards and beyond",
         "ninja nerd", "osmosis", "armando", "clinical case", "ecg"
     ]
