@@ -109,6 +109,7 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var timelineDisplayLimit: Int = 50
     @Published var automationPermissionDenied: Bool = false
     @Published var selectedTwinBlockID: UUID? = nil
+    @Published var studyStack: StudyStack = .universal
 
     // Indian medical prep state (100% local UserDefaults)
     @Published private(set) var subjectLastTouched: [String: Date] = [:]
@@ -230,6 +231,7 @@ final class WorkspaceMonitor: ObservableObject {
     private let mcqGoalKey = "dayautopsy.medical.mcqGoal"
     private let grandTestsKey = "dayautopsy.medical.grandTests"
     private let blueprintDefaultsKey = "dayautopsy.blueprint.name"
+    private let studyStackDefaultsKey = "dayautopsy.study.stack"
     private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
     private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
     private let driftNudgeDefaultsKey = "dayautopsy.nudge.enabled"
@@ -579,6 +581,10 @@ final class WorkspaceMonitor: ObservableObject {
            let matched = ReferenceBlueprint.allPresets.first(where: { $0.name == savedBlueprint }) {
             self.activeBlueprint = matched
         }
+        if let savedStack = defaults.string(forKey: studyStackDefaultsKey),
+           let matchedStack = StudyStack(rawValue: savedStack) {
+            self.studyStack = matchedStack
+        }
 
         #if ENABLE_SWIFTDATA
         let schema = Schema([AttentionEvent.self])
@@ -694,6 +700,12 @@ final class WorkspaceMonitor: ObservableObject {
     func selectBlueprint(_ blueprint: ReferenceBlueprint) {
         activeBlueprint = blueprint
         UserDefaults.standard.set(blueprint.name, forKey: blueprintDefaultsKey)
+        objectWillChange.send()
+    }
+
+    func selectStudyStack(_ stack: StudyStack) {
+        studyStack = stack
+        UserDefaults.standard.set(stack.rawValue, forKey: studyStackDefaultsKey)
         objectWillChange.send()
     }
 
@@ -918,7 +930,9 @@ final class WorkspaceMonitor: ObservableObject {
         defaults.removeObject(forKey: mcqGoalKey)
         defaults.removeObject(forKey: grandTestsKey)
         defaults.removeObject(forKey: blueprintDefaultsKey)
+        defaults.removeObject(forKey: studyStackDefaultsKey)
         activeBlueprint = .medicalExamHighYield
+        studyStack = .universal
         objectWillChange.send()
     }
 

@@ -1,5 +1,25 @@
 import Foundation
 
+public enum StudyStack: String, CaseIterable, Identifiable, Codable, Sendable {
+    case universal = "Universal"
+    case marrowOnly = "Marrow Only"
+    case prepladder = "PrepLadder / DAMS"
+    case btr = "BTR / Rapid Rev"
+    case ankiQBank = "Anki + QBank"
+
+    public var id: String { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .universal: return "Universal"
+        case .marrowOnly: return "Marrow"
+        case .prepladder: return "Prep/DAMS"
+        case .btr: return "BTR"
+        case .ankiQBank: return "Anki+QBank"
+        }
+    }
+}
+
 public struct ReferenceBlock: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public let title: String
@@ -30,6 +50,73 @@ public struct ReferenceBlock: Identifiable, Codable, Equatable, Sendable {
 
     public var timeRangeFormatted: String {
         "\(Self.formatHour(startHour))–\(Self.formatHour(endHour))"
+    }
+
+    /// Returns a stack-tailored note when the user selects a specific prep setup,
+    /// keeping the underlying blueprint 100% universal and tool-agnostic.
+    public func personalizedNote(for stack: StudyStack) -> String {
+        guard stack != .universal else { return note }
+
+        switch (stack, title) {
+        // Marrow Only
+        case (.marrowOnly, "Active Recall"), (.marrowOnly, "Due Recall & Volatile Facts"):
+            return "Clear Marrow Bookmarks, Pearls, and yesterday's wrong Qs before any feed."
+        case (.marrowOnly, "Core Reading & Notes"):
+            return "Single-source Marrow RR notes (or main notes for weak subjects) — stay in one tab."
+        case (.marrowOnly, "Mixed Custom Module"), (.marrowOnly, "Timed PYQ Module (30–50 Qs)"), (.marrowOnly, "Timed PYQ Module (50 Qs)"):
+            return "Marrow Custom Module: 3 rotating subjects, all tags on, timed + review guesses."
+        case (.marrowOnly, "Images & High-Yield Tables"):
+            return "Marrow Image-Based Pearls, volatile tables, and Schema/radiology slides."
+        case (.marrowOnly, "Timed PYQ Sprint"):
+            return "Marrow NEET-PG & INI-CET PYQ module (50–100 Qs) + immediate miss review."
+        case (.marrowOnly, "Error-Book Consolidation"), (.marrowOnly, "Error-Log Lock-In"):
+            return "Review today's Marrow wrong/guessed bookmarks and lock tomorrow's 3 subjects."
+
+        // PrepLadder / DAMS
+        case (.prepladder, "Active Recall"), (.prepladder, "Due Recall & Volatile Facts"):
+            return "Review PrepLadder Treasures / DAMS high-yield flashcards & bookmarked misses."
+        case (.prepladder, "Core Reading & Notes"):
+            return "Rapid Revision notes or class workbook annotation — single source only."
+        case (.prepladder, "Mixed Custom Module"), (.prepladder, "Timed PYQ Module (30–50 Qs)"), (.prepladder, "Timed PYQ Module (50 Qs)"):
+            return "Custom QBank module across 3 subjects + option-elimination review."
+        case (.prepladder, "Images & High-Yield Tables"):
+            return "Clinical images, Treasures charts, and volatile one-liners."
+        case (.prepladder, "Timed PYQ Sprint"):
+            return "50–100 timed previous-year questions + error tagging."
+        case (.prepladder, "Error-Book Consolidation"), (.prepladder, "Error-Log Lock-In"):
+            return "Skim today's mistake notebook and set tomorrow's 3 subjects."
+
+        // BTR / Rapid Rev
+        case (.btr, "Active Recall"), (.btr, "Due Recall & Volatile Facts"):
+            return "Recall yesterday's BTR volatile sheets & red-starred facts before any feed."
+        case (.btr, "Core Reading & Notes"):
+            return "Read & annotate BTR / rapid-revision sheets merged with your base notes."
+        case (.btr, "Mixed Custom Module"), (.btr, "Timed PYQ Module (30–50 Qs)"), (.btr, "Timed PYQ Module (50 Qs)"):
+            return "25–50 rotating PYQs to test compression recall under a timer."
+        case (.btr, "Images & High-Yield Tables"):
+            return "Compiled image PDFs, integrated tables, and volatile numbers."
+        case (.btr, "Timed PYQ Sprint"):
+            return "50–100 timed PYQs — add only missing repeat concepts to your sheets."
+        case (.btr, "Error-Book Consolidation"), (.btr, "Error-Log Lock-In"):
+            return "Skim your chhoti copy / error log and lock tomorrow's revision pages."
+
+        // Anki + QBank
+        case (.ankiQBank, "Active Recall"), (.ankiQBank, "Due Recall & Volatile Facts"):
+            return "Clear due Anki cards (i_anki / MangoMedic / AIR 54) — cap retention ~0.8 late in prep."
+        case (.ankiQBank, "Core Reading & Notes"):
+            return "Single-source RR notes or textbook block — unsuspend cards only for weak spots."
+        case (.ankiQBank, "Mixed Custom Module"), (.ankiQBank, "Timed PYQ Module (30–50 Qs)"), (.ankiQBank, "Timed PYQ Module (50 Qs)"):
+            return "Timed 25–50 mixed QBank/Reflex PYQs across 3 rotating subjects."
+        case (.ankiQBank, "Images & High-Yield Tables"):
+            return "First Aid, Pathoma, Sketchy Micro/Pharm, and Radiopaedia visual recall."
+        case (.ankiQBank, "Timed PYQ Sprint"):
+            return "50–100 timed PYQs (Reflex / QBank) + make cards only for repeat misses."
+        case (.ankiQBank, "Error-Book Consolidation"), (.ankiQBank, "Error-Log Lock-In"):
+            return "Skim missed-question cards/error log and set tomorrow's 3 subjects."
+
+        default:
+            return note
+        }
     }
 
     private static func formatHour(_ value: Double) -> String {
@@ -78,14 +165,14 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
     public static let medicalExamHighYield = ReferenceBlueprint(
         name: "INI-CET / NEET-PG Realistic 10h Rhythm",
         shortName: "Full Day (10.0h)",
-        subtitle: "07:30–22:30 Reddit topper-verified routine (no 14h burnout)",
+        subtitle: "07:30–22:30 sustainable high-yield routine (works with any stack)",
         blocks: [
             ReferenceBlock(
-                title: "Anki Due Reviews (Capped)",
+                title: "Active Recall",
                 startHour: 7.5,
                 endHour: 9.0,
                 category: .deepFocus,
-                note: "Clear due Anki cards (i_anki / MangoMedic / AIR 54) before any feed. Cap retention ~0.8 so cards never swallow the day."
+                note: "Spaced recall of volatile facts: flashcards, bookmarked Qs, or yesterday's wrong-answer log before any feed."
             ),
             ReferenceBlock(
                 title: "Breakfast & Reset",
@@ -95,11 +182,11 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Hydrate, eat, zero scrolling transition."
             ),
             ReferenceBlock(
-                title: "Core RR & BTR Annotation",
+                title: "Core Reading & Notes",
                 startHour: 9.5,
                 endHour: 12.0,
                 category: .deepFocus,
-                note: "Marrow RR / PrepLadder / BTR single-source read in GoodNotes or Preview. No switching platforms."
+                note: "Single-source revision notes or main textbook block. Stick to one platform — don't hop resources."
             ),
             ReferenceBlock(
                 title: "Short Stretch Break",
@@ -109,11 +196,11 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Stand up, walk, eye reset."
             ),
             ReferenceBlock(
-                title: "Custom Module (All Tags)",
+                title: "Mixed Custom Module",
                 startHour: 12.25,
                 endHour: 13.5,
                 category: .deepFocus,
-                note: "25–50 rotating MCQs across 3 subjects (Marrow QBank / Reflex PYQs) + option-elimination review."
+                note: "25–50 rotating MCQs across 3 subjects (all tags on) + option-elimination review."
             ),
             ReferenceBlock(
                 title: "Lunch & Decompression",
@@ -123,25 +210,25 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Full break after lunch — protects afternoon retention."
             ),
             ReferenceBlock(
-                title: "First Aid / Visual Recall",
+                title: "Images & High-Yield Tables",
                 startHour: 15.0,
                 endHour: 17.0,
                 category: .deepFocus,
-                note: "Pathoma, Sketchy Micro/Pharm, Radiopaedia, or volatile tables for 1st/2nd yr INI-CET depth."
+                note: "Clinical images, pathology/radiology slides, mnemonics, and volatile tables."
             ),
             ReferenceBlock(
                 title: "Gym / Walk & Tea",
                 startHour: 17.0,
                 endHour: 18.0,
                 category: .neutralUtility,
-                note: "Physical reset — toppers protect workouts 3–5×/week to prevent burnout."
+                note: "Physical reset 3–5×/week to prevent burnout and protect retention."
             ),
             ReferenceBlock(
-                title: "PYQ Sprint & Error Book",
+                title: "Timed PYQ Sprint",
                 startHour: 18.0,
                 endHour: 19.75,
                 category: .deepFocus,
-                note: "Timed 50–100 PYQs (Reflex / Marrow). Log every wrong & guessed question in your Error Book."
+                note: "50–100 timed previous-year questions + immediate review of every miss and lucky guess."
             ),
             ReferenceBlock(
                 title: "Dinner & Unplug",
@@ -151,18 +238,18 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Full screen-free meal and rest."
             ),
             ReferenceBlock(
-                title: "Nightly Error-Book Recall",
+                title: "Error-Book Consolidation",
                 startHour: 21.0,
                 endHour: 22.0,
                 category: .deepFocus,
-                note: "Skim today's Error Book misses + one volatile BTR sheet, then lock tomorrow's 3 subjects."
+                note: "Skim today's mistakes + weak-topic summary, then lock tomorrow's 3 subjects."
             ),
             ReferenceBlock(
-                title: "Wind-Down & Sleep Protection",
+                title: "Wind-Down & Sleep",
                 startHour: 22.0,
                 endHour: 22.5,
                 category: .neutralUtility,
-                note: "Check Mirror Timeline, export YPT Check-In, sleep 7.5–8h."
+                note: "Check Mirror Timeline, export Check-In, protect 7.5–8h sleep."
             )
         ]
     )
@@ -173,11 +260,11 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
         subtitle: "19:00–21:30 realistic sprint for interns & residents",
         blocks: [
             ReferenceBlock(
-                title: "Due Recall & Volatile Cards",
+                title: "Due Recall & Volatile Facts",
                 startHour: 19.0,
                 endHour: 19.75,
                 category: .deepFocus,
-                note: "45m only — clear overdue Anki cards or one weak-subject sheet."
+                note: "45m only — clear bookmarked misses, volatile tables, or one weak-subject sheet."
             ),
             ReferenceBlock(
                 title: "Water, Meal & Decompression",
@@ -191,7 +278,7 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 startHour: 20.0,
                 endHour: 20.75,
                 category: .deepFocus,
-                note: "One tight Marrow/PrepLadder/INI-CET PYQ set — no browsing."
+                note: "One tight previous-year question set — no browsing."
             ),
             ReferenceBlock(
                 title: "Error-Log Lock-In",
@@ -266,11 +353,11 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
         subtitle: "10:00–17:00 minimum-viable rhythm to protect consistency",
         blocks: [
             ReferenceBlock(
-                title: "Due Reviews & Volatile Cards",
+                title: "Due Recall & Volatile Facts",
                 startHour: 10.0,
                 endHour: 11.0,
                 category: .deepFocus,
-                note: "1h light recall only — Anki due cards or one BTR page."
+                note: "1h light recall only — bookmarked facts or one short revision sheet."
             ),
             ReferenceBlock(
                 title: "Guilt-Free Break & Meal",
@@ -280,7 +367,7 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Sunlight, lunch, zero comparison scrolling."
             ),
             ReferenceBlock(
-                title: "Light Concept Consolidation",
+                title: "Core Reading & Notes",
                 startHour: 12.5,
                 endHour: 14.0,
                 category: .deepFocus,
@@ -301,7 +388,7 @@ public struct ReferenceBlueprint: Identifiable, Codable, Equatable, Sendable {
                 note: "Keep MCQ muscle memory warm without overloading."
             ),
             ReferenceBlock(
-                title: "Error-Log Patch & Shutdown",
+                title: "Error-Log Lock-In",
                 startHour: 16.0,
                 endHour: 16.5,
                 category: .deepFocus,

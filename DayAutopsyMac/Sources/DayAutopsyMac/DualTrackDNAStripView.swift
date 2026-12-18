@@ -8,6 +8,7 @@ struct DualTrackDNAStripView: View {
     var mirrorMode: Bool = false
     var selectedRange: HistoryRange = .today
     var actualFocusSeconds: Int = 0
+    var studyStack: StudyStack = .universal
     @Binding var selectedBlockID: UUID?
     var onUnlockPro: (() -> Void)? = nil
 
@@ -161,7 +162,7 @@ struct DualTrackDNAStripView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .offset(x: x)
-                                .help("\(block.title) (\(block.timeRangeFormatted)) — \(block.note)")
+                                .help("\(block.title) (\(block.timeRangeFormatted)) — \(block.personalizedNote(for: studyStack))")
                             }
                             .blur(radius: isPro ? 0 : 4)
                             .opacity(isPro ? 1 : 0.42)
@@ -260,8 +261,9 @@ struct DualTrackDNAStripView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
 
-            if !block.note.isEmpty {
-                Text("— \(block.note)")
+            let note = block.personalizedNote(for: studyStack)
+            if !note.isEmpty {
+                Text("— \(note)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

@@ -307,6 +307,25 @@ struct MirrorDashboardView: View {
             .liquidGlassButton()
 
             Menu {
+                ForEach(StudyStack.allCases) { stack in
+                    Button {
+                        monitor.selectStudyStack(stack)
+                    } label: {
+                        HStack {
+                            Text(stack.rawValue)
+                            if stack == monitor.studyStack {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(monitor.studyStack.shortLabel, systemImage: "books.vertical")
+                    .font(.caption.weight(.semibold))
+            }
+            .liquidGlassButton()
+
+            Menu {
                 Section("Deep Focus") {
                     Button("Hardcopy Notes · 30m") {
                         monitor.logOfflineBlock(label: "Hardcopy Notes", minutes: 30, category: .deepFocus)
@@ -411,6 +430,7 @@ struct MirrorDashboardView: View {
                 mirrorMode: monitor.mirrorModeEnabled,
                 selectedRange: monitor.selectedRange,
                 actualFocusSeconds: stats.focusSeconds,
+                studyStack: monitor.studyStack,
                 selectedBlockID: $monitor.selectedTwinBlockID,
                 onUnlockPro: { licenseManager.showLicenseSheet = true }
             )
