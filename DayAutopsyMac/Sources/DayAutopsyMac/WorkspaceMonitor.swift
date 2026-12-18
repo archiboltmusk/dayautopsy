@@ -36,6 +36,15 @@ enum HistoryRange: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum TimelineFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case focus = "Focus"
+    case drift = "Drift"
+    case escapes = "Escapes"
+
+    var id: String { rawValue }
+}
+
 struct HourlyAttentionBucket: Identifiable {
     let hour: Int
     var focusMinutes: Double
@@ -96,6 +105,9 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var launchAtLoginEnabled: Bool = false
     @Published var launchAtLoginError: String? = nil
     @Published var showDeleteConfirmation: Bool = false
+    @Published var timelineFilter: TimelineFilter = .all
+    @Published var timelineDisplayLimit: Int = 50
+    @Published var automationPermissionDenied: Bool = false
 
     // Indian medical prep state (100% local UserDefaults)
     @Published private(set) var subjectLastTouched: [String: Date] = [:]
@@ -218,6 +230,13 @@ final class WorkspaceMonitor: ObservableObject {
     private var lastTickDate: Date = Date()
     private var ticksSinceSave: Int = 0
     private var driftNudgeSnoozedUntil: Date = .distantPast
+    private var cachedBrowserBundleID: String = ""
+    private var cachedBrowserContext: BrowserContextResult = .empty
+    private var lastBrowserPollDate: Date = .distantPast
+    private var isBrowserPollInFlight: Bool = false
+    private var subjectFocusAccumulator: [String: Int] = [:]
+    private let browserPollIntervalSeconds: TimeInterval = 4.0
+    private let focusIdleThresholdSeconds: TimeInterval = 600.0 // 10m for hands-free lectures/reading
 
     #if ENABLE_SWIFTDATA
     private let modelContainer: ModelContainer?
@@ -449,9 +468,23 @@ final class WorkspaceMonitor: ObservableObject {
             .map { $0 }
     }
 
+    var filteredTimelineEvents: [AttentionEvent] {
+        switch timelineFilter {
+        case .all:
+            return sortedDisplayedEvents
+        case .focus:
+            return sortedDisplayedEvents.filter { $0.category == .deepFocus }
+        case .drift:
+            return sortedDisplayedEvents.filter { $0.category == .drift }
+        case .escapes:
+            return sortedDisplayedEvents.filter { $0.isEscapeFromFocus }
+        }
+    }
+
     /// Rize-style inbox: uncategorized apps/domains (.neutralUtility) that haven't been manually tagged yet.
     var uncategorizedTargets: [AttentionTargetSummary] {
-        groupedTargets(from: selectedEvents)
+        let nonOffline = selectedEvents.filter { $0.bundleIdentifier != "com.dayautopsy.offline" }
+        return groupedTargets(from: nonOffline)
             .filter { target in
                 target.category == .neutralUtility
                     && customOverrides[target.key] == nil
@@ -957,15 +990,25 @@ final class WorkspaceMonitor: ObservableObject {
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyEvent)
     }
 
+    func openAutomationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private var effectiveIdleThreshold: TimeInterval {
+        currentCategory == .deepFocus ? focusIdleThresholdSeconds : idleThresholdSeconds
+    }
+
     private func tick() {
         let now = Date()
         let delta = max(1, Int(now.timeIntervalSince(lastTickDate).rounded()))
         lastTickDate = now
 
-        // Pause Focus/Drift accumulation when user is idle/AFK >= 2 minutes
+        // Adaptive idle threshold: 10m during Deep Focus (hands-free lectures/reading), 2m otherwise.
         let idle = Self.systemIdleSeconds()
         idleSeconds = Int(idle.rounded())
-        if idle >= idleThresholdSeconds {
+        if idle >= effectiveIdleThreshold {
             isIdle = true
             continuousDriftSeconds = 0
             showDriftBanner = false
@@ -982,7 +1025,12 @@ final class WorkspaceMonitor: ObservableObject {
                 return
             }
 
-            let context = resolveContext(bundleID: bundleID, appName: appName)
+            // Refresh browser context off the main thread every ~4s (never blocks UI).
+            if BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName) {
+                pollBrowserAsyncIfNeeded(bundleID: bundleID, appName: appName, force: cachedBrowserBundleID != bundleID)
+            }
+
+            let context = resolvedCachedContext(bundleID: bundleID, appName: appName)
 
             if let event = currentEvent,
                event.bundleIdentifier == bundleID,
@@ -993,9 +1041,10 @@ final class WorkspaceMonitor: ObservableObject {
                 currentEvent?.durationSeconds += delta
             }
 
-            // Remember most recent Deep Focus anchor app for 1-click Return to Focus
+            // Remember most recent Deep Focus anchor app & auto-stamp matching MedicalSubject after 5m.
             if currentCategory == .deepFocus {
                 lastFocusApp = (bundleID: bundleID, appName: appName)
+                accumulateSubjectFocus(title: context.title, label: context.label, deltaSeconds: delta)
             }
 
             // Live 25m Recovery Block countdown (automatically paused when idle)
@@ -1035,7 +1084,11 @@ final class WorkspaceMonitor: ObservableObject {
             return
         }
 
-        let context = resolveContext(bundleID: bundleID, appName: appName)
+        if BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName) {
+            pollBrowserAsyncIfNeeded(bundleID: bundleID, appName: appName, force: true)
+        }
+
+        let context = resolvedCachedContext(bundleID: bundleID, appName: appName)
 
         if let current = currentEvent,
            current.bundleIdentifier == bundleID,
@@ -1046,12 +1099,35 @@ final class WorkspaceMonitor: ObservableObject {
         recordSwitch(bundleIdentifier: bundleID, appName: appName, label: context.label, title: context.title, at: Date())
     }
 
-    private func resolveContext(bundleID: String, appName: String) -> (label: String, title: String) {
+    private func pollBrowserAsyncIfNeeded(bundleID: String, appName: String, force: Bool) {
+        guard !isBrowserPollInFlight else { return }
+        if !force && Date().timeIntervalSince(lastBrowserPollDate) < browserPollIntervalSeconds {
+            return
+        }
+        isBrowserPollInFlight = true
+        lastBrowserPollDate = Date()
+
+        Task.detached(priority: .utility) { [weak self] in
+            let result = BrowserInspector.activeContext(for: bundleID, appName: appName)
+            await MainActor.run {
+                guard let self else { return }
+                self.isBrowserPollInFlight = false
+                self.cachedBrowserBundleID = bundleID
+                self.cachedBrowserContext = result
+                self.automationPermissionDenied = result.permissionDenied
+            }
+        }
+    }
+
+    private func resolvedCachedContext(bundleID: String, appName: String) -> (label: String, title: String) {
         guard BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName) else {
             return ("", "")
         }
+        guard cachedBrowserBundleID == bundleID else {
+            return ("", "")
+        }
 
-        let ctx = BrowserInspector.activeContext(for: bundleID, appName: appName)
+        let ctx = cachedBrowserContext
         let rootDomain = normalizedDomainRoot(ctx.domain)
 
         // Promote YouTube/mixed-use tabs to a clean "domain · Study" label when a lecture keyword matches.
@@ -1066,6 +1142,22 @@ final class WorkspaceMonitor: ObservableObject {
         }
 
         return (ctx.title, ctx.title)
+    }
+
+    private func accumulateSubjectFocus(title: String, label: String, deltaSeconds: Int) {
+        let haystack = "\(title) \(label)".lowercased()
+        guard !haystack.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        for subject in MedicalSubject.allCases {
+            let needle = subject.rawValue.lowercased()
+            if haystack.contains(needle) {
+                let updated = subjectFocusAccumulator[subject.rawValue, default: 0] + deltaSeconds
+                subjectFocusAccumulator[subject.rawValue] = updated
+                if updated >= 300 {
+                    subjectFocusAccumulator[subject.rawValue] = 0
+                    markSubjectStudied(subject)
+                }
+            }
+        }
     }
 
     private func isStudyTitle(_ title: String) -> Bool {

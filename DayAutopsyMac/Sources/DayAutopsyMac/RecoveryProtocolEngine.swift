@@ -151,11 +151,19 @@ enum RecoveryProtocolEngine {
         // 6. On pace or ahead of blueprint (quiet confirmation)
         let deltaText = formatDelta(monitor.twinDeltaMinutes)
         let streakFmt = WorkspaceMonitor.formatCompactDuration(stats.bestStreakSeconds)
-        let transitionNote = activeBlock.map { "Current block: \($0.title) until \(formatHour($0.endHour))." }
-            ?? "All scheduled blueprint blocks are complete."
+        let rangeNote: String
+        switch monitor.selectedRange {
+        case .today:
+            rangeNote = activeBlock.map { "Current block: \($0.title) until \(formatHour($0.endHour))." }
+                ?? "All scheduled blueprint blocks are complete."
+        case .yesterday:
+            rangeNote = "Full-day summary for yesterday against \(monitor.activeBlueprint.shortName)."
+        case .last7Days:
+            rangeNote = "7-day cumulative view against \(monitor.activeBlueprint.shortName)."
+        }
         return ProtocolBrief(
             headline: monitor.twinDeltaMinutes >= 0 ? "On pace · \(deltaText)" : "Steady rhythm · \(deltaText)",
-            evidence: "Best streak: \(streakFmt). \(transitionNote)",
+            evidence: "Best streak: \(streakFmt). \(rangeNote)",
             steps: [
                 "Hold the current window until the block boundary.",
                 "Step away from the screen during scheduled breaks instead of opening feed tabs."

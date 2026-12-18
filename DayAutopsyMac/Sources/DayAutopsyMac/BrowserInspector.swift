@@ -1,45 +1,35 @@
 import AppKit
 import Foundation
 
+struct BrowserContextResult: Sendable {
+    let domain: String
+    let title: String
+    let permissionDenied: Bool
+
+    static let empty = BrowserContextResult(domain: "", title: "", permissionDenied: false)
+}
+
 enum BrowserInspector {
-    /// AppleScript URL templates for Safari / Orion (WebKit) and Chromium-based browsers.
-    private static let urlScriptByBundleID: [String: String] = [
+    private static let separator = "|||DA_SEP|||"
+
+    /// Combined AppleScript templates returning "URL|||DA_SEP|||Title" in a single IPC call.
+    private static let combinedScriptByBundleID: [String: String] = [
         // WebKit browsers
-        "com.apple.Safari": "tell application \"Safari\" to if (count of windows) > 0 then get URL of current tab of front window",
-        "com.apple.SafariTechnologyPreview": "tell application \"Safari Technology Preview\" to if (count of windows) > 0 then get URL of current tab of front window",
-        "com.kagi.kagimacOS": "tell application \"Orion\" to if (count of windows) > 0 then get URL of current tab of front window",
+        "com.apple.Safari": "tell application \"Safari\" to if (count of windows) > 0 then return (URL of current tab of front window as text) & \"|||DA_SEP|||\" & (name of current tab of front window as text)",
+        "com.apple.SafariTechnologyPreview": "tell application \"Safari Technology Preview\" to if (count of windows) > 0 then return (URL of current tab of front window as text) & \"|||DA_SEP|||\" & (name of current tab of front window as text)",
+        "com.kagi.kagimacOS": "tell application \"Orion\" to if (count of windows) > 0 then return (URL of current tab of front window as text) & \"|||DA_SEP|||\" & (name of current tab of front window as text)",
 
         // Chromium-based browsers
-        "com.google.Chrome": "tell application \"Google Chrome\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "com.google.Chrome.canary": "tell application \"Google Chrome Canary\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "company.thebrowser.Browser": "tell application \"Arc\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "com.brave.Browser": "tell application \"Brave Browser\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "com.microsoft.edgemac": "tell application \"Microsoft Edge\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "com.vivaldi.Vivaldi": "tell application \"Vivaldi\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "com.operasoftware.Opera": "tell application \"Opera\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "org.chromium.Chromium": "tell application \"Chromium\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "net.imput.helium": "tell application \"Helium\" to if (count of windows) > 0 then get URL of active tab of front window",
-        "com.sigmaos.sigmaos.macos": "tell application \"SigmaOS\" to if (count of windows) > 0 then get URL of active tab of front window"
-    ]
-
-    /// AppleScript title templates for context-aware classification (e.g., YouTube lectures vs. doomscrolling).
-    private static let titleScriptByBundleID: [String: String] = [
-        // WebKit browsers
-        "com.apple.Safari": "tell application \"Safari\" to if (count of windows) > 0 then get name of current tab of front window",
-        "com.apple.SafariTechnologyPreview": "tell application \"Safari Technology Preview\" to if (count of windows) > 0 then get name of current tab of front window",
-        "com.kagi.kagimacOS": "tell application \"Orion\" to if (count of windows) > 0 then get name of current tab of front window",
-
-        // Chromium-based browsers
-        "com.google.Chrome": "tell application \"Google Chrome\" to if (count of windows) > 0 then get title of active tab of front window",
-        "com.google.Chrome.canary": "tell application \"Google Chrome Canary\" to if (count of windows) > 0 then get title of active tab of front window",
-        "company.thebrowser.Browser": "tell application \"Arc\" to if (count of windows) > 0 then get title of active tab of front window",
-        "com.brave.Browser": "tell application \"Brave Browser\" to if (count of windows) > 0 then get title of active tab of front window",
-        "com.microsoft.edgemac": "tell application \"Microsoft Edge\" to if (count of windows) > 0 then get title of active tab of front window",
-        "com.vivaldi.Vivaldi": "tell application \"Vivaldi\" to if (count of windows) > 0 then get title of active tab of front window",
-        "com.operasoftware.Opera": "tell application \"Opera\" to if (count of windows) > 0 then get title of active tab of front window",
-        "org.chromium.Chromium": "tell application \"Chromium\" to if (count of windows) > 0 then get title of active tab of front window",
-        "net.imput.helium": "tell application \"Helium\" to if (count of windows) > 0 then get title of active tab of front window",
-        "com.sigmaos.sigmaos.macos": "tell application \"SigmaOS\" to if (count of windows) > 0 then get title of active tab of front window"
+        "com.google.Chrome": "tell application \"Google Chrome\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "com.google.Chrome.canary": "tell application \"Google Chrome Canary\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "company.thebrowser.Browser": "tell application \"Arc\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "com.brave.Browser": "tell application \"Brave Browser\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "com.microsoft.edgemac": "tell application \"Microsoft Edge\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "com.vivaldi.Vivaldi": "tell application \"Vivaldi\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "com.operasoftware.Opera": "tell application \"Opera\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "org.chromium.Chromium": "tell application \"Chromium\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "net.imput.helium": "tell application \"Helium\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)",
+        "com.sigmaos.sigmaos.macos": "tell application \"SigmaOS\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"|||DA_SEP|||\" & (title of active tab of front window as text)"
     ]
 
     /// Fallback matching by localized app name for forks whose bundle ID varies.
@@ -65,74 +55,58 @@ enum BrowserInspector {
     ]
 
     static func isSupportedBrowser(bundleIdentifier: String, appName: String = "") -> Bool {
-        if urlScriptByBundleID[bundleIdentifier] != nil || titleOnlyBrowserBundleIDs.contains(bundleIdentifier) {
+        if combinedScriptByBundleID[bundleIdentifier] != nil || titleOnlyBrowserBundleIDs.contains(bundleIdentifier) {
             return true
         }
         let lower = appName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         return chromiumAppNames.contains(lower) || lower.contains("firefox") || lower.contains("safari")
     }
 
-    static func activeDomainOrLabel(for bundleIdentifier: String, appName: String) -> String? {
-        let context = activeContext(for: bundleIdentifier, appName: appName)
-        if !context.domain.isEmpty {
-            return context.domain
+    /// Returns domain, tab/window title, and whether macOS Automation permission (-1743) was denied.
+    /// Designed to be safely callable from a background thread to avoid main-thread UI stalls.
+    static func activeContext(for bundleIdentifier: String, appName: String) -> BrowserContextResult {
+        if titleOnlyBrowserBundleIDs.contains(bundleIdentifier) {
+            let titleResult = frontWindowTitle(for: appName)
+            return BrowserContextResult(domain: "", title: titleResult.value ?? "", permissionDenied: titleResult.permissionDenied)
         }
-        return context.title.isEmpty ? nil : context.title
-    }
 
-    /// Returns both normalized domain and active tab/window title so mixed sites like YouTube can be classified by context.
-    static func activeContext(for bundleIdentifier: String, appName: String) -> (domain: String, title: String) {
-        let domain = activeDomain(for: bundleIdentifier, appName: appName) ?? ""
-        let title = activeTabTitle(for: bundleIdentifier, appName: appName) ?? frontWindowTitle(for: appName) ?? ""
-        return (domain, title)
-    }
-
-    static func activeURL(for bundleIdentifier: String, appName: String = "") -> String? {
         let source: String
-        if let matched = urlScriptByBundleID[bundleIdentifier] {
+        if let matched = combinedScriptByBundleID[bundleIdentifier] {
             source = matched
         } else {
             let cleanName = appName.replacingOccurrences(of: "\"", with: "")
             let lower = cleanName.lowercased()
             guard chromiumAppNames.contains(lower) else {
-                return nil
+                let titleResult = frontWindowTitle(for: appName)
+                return BrowserContextResult(domain: "", title: titleResult.value ?? "", permissionDenied: titleResult.permissionDenied)
             }
-            source = "tell application \"\(cleanName)\" to if (count of windows) > 0 then get URL of active tab of front window"
+            source = "tell application \"\(cleanName)\" to if (count of windows) > 0 then return (URL of active tab of front window as text) & \"\(separator)\" & (title of active tab of front window as text)"
         }
 
-        return runAppleScript(source)
-    }
-
-    static func activeTabTitle(for bundleIdentifier: String, appName: String = "") -> String? {
-        let source: String
-        if let matched = titleScriptByBundleID[bundleIdentifier] {
-            source = matched
-        } else {
-            let cleanName = appName.replacingOccurrences(of: "\"", with: "")
-            let lower = cleanName.lowercased()
-            guard chromiumAppNames.contains(lower) else {
-                return nil
-            }
-            source = "tell application \"\(cleanName)\" to if (count of windows) > 0 then get title of active tab of front window"
+        let scriptResult = runAppleScript(source)
+        if scriptResult.permissionDenied {
+            return BrowserContextResult(domain: "", title: "", permissionDenied: true)
         }
 
-        return runAppleScript(source)
-    }
-
-    static func activeDomain(for bundleIdentifier: String, appName: String = "") -> String? {
-        guard let urlString = activeURL(for: bundleIdentifier, appName: appName),
-              let url = URL(string: urlString),
-              let host = url.host?.lowercased(),
-              !host.isEmpty else {
-            return nil
+        guard let combined = scriptResult.value, !combined.isEmpty else {
+            return .empty
         }
 
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        let parts = combined.components(separatedBy: separator)
+        let rawURL = parts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawTitle = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+
+        var domain = ""
+        if let url = URL(string: rawURL), let host = url.host?.lowercased(), !host.isEmpty {
+            domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+
+        return BrowserContextResult(domain: domain, title: rawTitle, permissionDenied: false)
     }
 
-    private static func frontWindowTitle(for appName: String) -> String? {
+    private static func frontWindowTitle(for appName: String) -> (value: String?, permissionDenied: Bool) {
         let cleanName = appName.replacingOccurrences(of: "\"", with: "")
-        guard !cleanName.isEmpty else { return nil }
+        guard !cleanName.isEmpty else { return (nil, false) }
 
         let source = """
         tell application "System Events"
@@ -146,35 +120,41 @@ enum BrowserInspector {
         end tell
         """
 
-        guard let rawTitle = runAppleScript(source) else {
-            return nil
+        let result = runAppleScript(source)
+        if result.permissionDenied {
+            return (nil, true)
+        }
+        guard let rawTitle = result.value else {
+            return (nil, false)
         }
 
-        // Clean browser suffixes like " — Mozilla Firefox"
         let trimmed = rawTitle
             .replacingOccurrences(of: " — Mozilla Firefox", with: "")
             .replacingOccurrences(of: " — Zen Browser", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return trimmed.count > 64 ? String(trimmed.prefix(64)) + "…" : trimmed
+        let shortened = trimmed.count > 64 ? String(trimmed.prefix(64)) + "…" : trimmed
+        return (shortened, false)
     }
 
-    private static func runAppleScript(_ source: String) -> String? {
+    private static func runAppleScript(_ source: String) -> (value: String?, permissionDenied: Bool) {
         var error: NSDictionary?
         guard let script = NSAppleScript(source: source) else {
-            return nil
+            return (nil, false)
         }
 
         let result = script.executeAndReturnError(&error)
-        if error != nil {
-            return nil
+        if let err = error {
+            let code = (err[NSAppleScript.errorNumber] as? Int) ?? 0
+            // -1743 = errAEEventNotPermitted (Automation permission denied in System Settings)
+            return (nil, code == -1743)
         }
 
         guard let value = result.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else {
-            return nil
+            return (nil, false)
         }
 
-        return value
+        return (value, false)
     }
 }

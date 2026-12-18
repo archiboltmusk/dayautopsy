@@ -41,6 +41,10 @@ struct MirrorDashboardView: View {
                                 driftInterventionBanner
                             }
 
+                            if monitor.automationPermissionDenied {
+                                automationPermissionBanner
+                            }
+
                             switch monitor.selectedTab {
                             case .today:
                                 todayView
@@ -241,6 +245,48 @@ struct MirrorDashboardView: View {
 
             Spacer()
 
+            Picker("Range", selection: $monitor.selectedRange) {
+                ForEach(HistoryRange.allCases) { range in
+                    Text(range.rawValue).tag(range)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 210)
+
+            Menu {
+                Button {
+                    AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: false)
+                } label: {
+                    Label("Export Full Receipt PNG", systemImage: "photo")
+                }
+                Button {
+                    AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: true)
+                } label: {
+                    Label("Export Anonymous PNG (Hide Apps)", systemImage: "eye.slash")
+                }
+                Divider()
+                Button {
+                    AutopsyReceiptExporter.exportYPTProofPNG(monitor: monitor)
+                } label: {
+                    Label("Export Group Check-In (YPT)", systemImage: "person.2.badge.key")
+                }
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+                    .font(.caption.weight(.semibold))
+            }
+            .liquidGlassButton()
+
+            Button(monitor.isRunning ? "Pause" : "Resume") {
+                monitor.toggleMonitoring()
+            }
+            .liquidGlassButton(prominent: true)
+            .tint(monitor.isRunning ? .secondary : .green)
+        }
+    }
+
+    private var quickActionStrip: some View {
+        HStack(spacing: 10) {
             Menu {
                 ForEach(ReferenceBlueprint.allPresets) { preset in
                     Button {
@@ -289,15 +335,6 @@ struct MirrorDashboardView: View {
             }
             .liquidGlassButton()
 
-            Picker("Range", selection: $monitor.selectedRange) {
-                ForEach(HistoryRange.allCases) { range in
-                    Text(range.rawValue).tag(range)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 210)
-
             Menu {
                 Button("+10 MCQs") { monitor.addMCQs(10) }
                 Button("+25 MCQs") { monitor.addMCQs(25) }
@@ -310,34 +347,16 @@ struct MirrorDashboardView: View {
             }
             .liquidGlassButton()
 
-            Menu {
-                Button {
-                    AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: false)
-                } label: {
-                    Label("Export Full Receipt PNG", systemImage: "photo")
-                }
-                Button {
-                    AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: true)
-                } label: {
-                    Label("Export Anonymous PNG (Hide Apps)", systemImage: "eye.slash")
-                }
-                Divider()
-                Button {
-                    AutopsyReceiptExporter.exportYPTProofPNG(monitor: monitor)
-                } label: {
-                    Label("Export Group Check-In (YPT)", systemImage: "person.2.badge.key")
-                }
-            } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-                    .font(.caption.weight(.semibold))
-            }
-            .liquidGlassButton()
+            Spacer()
 
-            Button(monitor.isRunning ? "Pause" : "Resume") {
-                monitor.toggleMonitoring()
+            if monitor.mcqStreakDays > 0 {
+                Text("\(monitor.mcqStreakDays)d MCQ streak")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.cyan)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .liquidGlassCapsule(tint: .cyan)
             }
-            .liquidGlassButton(prominent: true)
-            .tint(monitor.isRunning ? .secondary : .green)
         }
     }
 
@@ -345,12 +364,15 @@ struct MirrorDashboardView: View {
 
     private var todayView: some View {
         VStack(alignment: .leading, spacing: 18) {
+            quickActionStrip
+
             // Asymmetric hero: Focus Score ring left + 3 quiet vital rows right
             HStack(alignment: .top, spacing: 14) {
                 FocusScoreRingCard(
                     score: monitor.selectedFocusScore,
                     label: monitor.selectedFocusScoreLabel,
-                    longestStreakSeconds: stats.bestStreakSeconds
+                    longestStreakSeconds: stats.bestStreakSeconds,
+                    mirrorMode: monitor.mirrorModeEnabled
                 )
                 .frame(maxWidth: 310)
 
@@ -458,11 +480,23 @@ struct MirrorDashboardView: View {
     // MARK: - Timeline Tab (Rize-inspired vertical timeline)
 
     private var timelineView: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
+        let filtered = monitor.filteredTimelineEvents
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
                 Text("Vertical Activity Log")
                     .font(.headline)
+
+                Picker("Filter", selection: $monitor.timelineFilter) {
+                    ForEach(TimelineFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 260)
+
                 Spacer()
+
                 Button {
                     monitor.sortChronological.toggle()
                 } label: {
@@ -475,15 +509,15 @@ struct MirrorDashboardView: View {
                 .liquidGlassButton()
             }
 
-            if displayedEvents.isEmpty {
+            if filtered.isEmpty {
                 emptyStateView(
                     icon: "clock",
-                    title: "No events logged for \(monitor.selectedRange.rawValue)",
-                    subtitle: "Switch between apps or browser tabs to populate your vertical timeline."
+                    title: "No matching events for \(monitor.selectedRange.rawValue)",
+                    subtitle: "Switch filter pills or keep studying to populate your vertical timeline."
                 )
             } else {
                 VStack(spacing: 6) {
-                    ForEach(displayedEvents.prefix(40), id: \.id) { event in
+                    ForEach(filtered.prefix(monitor.timelineDisplayLimit), id: \.id) { event in
                         let key = monitor.overrideKey(appName: event.appName, domain: event.domainOrTitle)
                         let accent = categoryColor(event.category)
 
@@ -544,6 +578,14 @@ struct MirrorDashboardView: View {
                                 .fill(Color.primary.opacity(0.04))
                         )
                     }
+
+                    if filtered.count > monitor.timelineDisplayLimit {
+                        Button("Show more (\(filtered.count - monitor.timelineDisplayLimit) remaining)") {
+                            monitor.timelineDisplayLimit += 50
+                        }
+                        .liquidGlassButton()
+                        .padding(.top, 6)
+                    }
                 }
             }
         }
@@ -563,10 +605,10 @@ struct MirrorDashboardView: View {
             )
 
             HStack(alignment: .top, spacing: 14) {
-                HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown)
+                HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown, mirrorMode: monitor.mirrorModeEnabled)
                     .frame(maxWidth: .infinity)
 
-                TopTargetsChartView(targets: monitor.topTargets) { key, category in
+                TopTargetsChartView(targets: monitor.topTargets, mirrorMode: monitor.mirrorModeEnabled) { key, category in
                     monitor.setCategory(category, forKey: key)
                 }
                 .frame(maxWidth: .infinity)
@@ -895,6 +937,29 @@ struct MirrorDashboardView: View {
         }
         .padding(16)
         .liquidGlassCard(cornerRadius: 18, tint: accent)
+    }
+
+    private var automationPermissionBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "lock.trianglebadge.exclamationmark")
+                .font(.title3)
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Browser Automation access denied")
+                    .font(.subheadline.weight(.semibold))
+                Text("Allow DayAutopsy in System Settings → Privacy & Security → Automation to read active browser domains and lecture titles.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Open Settings") {
+                monitor.openAutomationSettings()
+            }
+            .liquidGlassButton(prominent: true)
+            .tint(.orange)
+        }
+        .padding(14)
+        .liquidGlassCard(cornerRadius: 16, tint: .orange)
     }
 
     private var driftInterventionBanner: some View {

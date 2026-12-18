@@ -6,12 +6,20 @@ struct FocusScoreRingCard: View {
     let score: Int
     let label: String
     let longestStreakSeconds: Int
+    var mirrorMode: Bool = false
 
     private var progress: Double {
         max(0, min(1, Double(score) / 100.0))
     }
 
     private var ringColor: Color {
+        if mirrorMode {
+            switch score {
+            case 80...100: return .green
+            case 55...79: return .teal
+            default: return Color(red: 0.48, green: 0.54, blue: 0.68)
+            }
+        }
         switch score {
         case 80...100: return .green
         case 55...79: return .blue
@@ -187,6 +195,11 @@ struct GhostPacerChartView: View {
 
 struct HourlyStackedBarChartView: View {
     let buckets: [HourlyAttentionBucket]
+    var mirrorMode: Bool = false
+
+    private var driftColor: Color {
+        mirrorMode ? Color(red: 0.48, green: 0.54, blue: 0.68) : .red
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -202,7 +215,7 @@ struct HourlyStackedBarChartView: View {
                 HStack(spacing: 10) {
                     legendDot(.green, "Focus")
                     legendDot(.gray.opacity(0.6), "Neutral")
-                    legendDot(.red, "Drift")
+                    legendDot(driftColor, mirrorMode ? "Off-Track" : "Drift")
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -227,7 +240,7 @@ struct HourlyStackedBarChartView: View {
                         x: .value("Hour", bucket.label),
                         y: .value("Minutes", bucket.driftMinutes)
                     )
-                    .foregroundStyle(Color.red.gradient)
+                    .foregroundStyle(driftColor.gradient)
                     .cornerRadius(3)
                 }
             }
@@ -268,7 +281,12 @@ struct HourlyStackedBarChartView: View {
 
 struct TopTargetsChartView: View {
     let targets: [AttentionTargetSummary]
+    var mirrorMode: Bool = false
     let onSetCategory: (String, AttentionCategory) -> Void
+
+    private var driftColor: Color {
+        mirrorMode ? Color(red: 0.48, green: 0.54, blue: 0.68) : .red
+    }
 
     private var maxSeconds: Int {
         max(1, targets.first?.totalSeconds ?? 1)
@@ -280,7 +298,7 @@ struct TopTargetsChartView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Top Apps & Domains")
                         .font(.headline)
-                    Text("Tap a tag to override Focus / Neutral / Drift instantly")
+                    Text("Tap a tag to override Focus / Neutral / \(mirrorMode ? "Off-Track" : "Drift") instantly")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -319,7 +337,7 @@ struct TopTargetsChartView: View {
                                     tagPill("N", target.category == .neutralUtility, .gray) {
                                         onSetCategory(target.key, .neutralUtility)
                                     }
-                                    tagPill("D", target.category == .drift, .red) {
+                                    tagPill("D", target.category == .drift, driftColor) {
                                         onSetCategory(target.key, .drift)
                                     }
                                 }
@@ -360,7 +378,7 @@ struct TopTargetsChartView: View {
         switch category {
         case .deepFocus: return .green
         case .neutralUtility: return .gray
-        case .drift: return .red
+        case .drift: return driftColor
         }
     }
 }
