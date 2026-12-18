@@ -427,8 +427,8 @@ final class WorkspaceMonitor: ObservableObject {
                 return
             }
 
-            let domain = BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID)
-                ? (BrowserInspector.activeDomain(for: bundleID) ?? "")
+            let domain = BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName)
+                ? (BrowserInspector.activeDomainOrLabel(for: bundleID, appName: appName) ?? "")
                 : ""
 
             if let event = currentEvent,
@@ -459,8 +459,8 @@ final class WorkspaceMonitor: ObservableObject {
             return
         }
 
-        let domain = BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID)
-            ? (BrowserInspector.activeDomain(for: bundleID) ?? "")
+        let domain = BrowserInspector.isSupportedBrowser(bundleIdentifier: bundleID, appName: appName)
+            ? (BrowserInspector.activeDomainOrLabel(for: bundleID, appName: appName) ?? "")
             : ""
 
         if let current = currentEvent,
