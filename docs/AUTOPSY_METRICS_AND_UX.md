@@ -47,17 +47,17 @@ Events are classified in priority order:
 
 The nightly notification opens a single-screen **Autopsy Receipt** designed to be read in 15 seconds:
 
-1. **The 24-Hour Strip (Top):**
-   - Horizontal timeline from $T_{\text{wake}}$ to 10:00 PM.
-   - Color-coded segments: **Green** (`study`), **Red** (`social`), **Amber** (`rabbitHole`), **Muted Gray** (`neutral`/idle).
-   - Visually exposes "confetti days" (tiny green slivers shredded by red/amber bars).
-2. **The 3 Forensic Numbers (Middle):**
+1. **The Dual-Strip Time Mirror (Top):**
+   - **Strip 1 — Your Reality:** Horizontal timeline from $T_{\text{wake}}$ to 10:00 PM (`Green` = Deep Study, `Red` = Social Escape, `Amber` = Random Browse, `Slate` = Neutral/Idle). Visually exposes "confetti days" (tiny green slivers shredded by red/amber bars).
+   - **Strip 2 — Ideal Counterpart Mirror (Same Hours):** Directly stacked below Strip 1, aligned to the exact same $T_{\text{wake}}$–10:00 PM window, showing what a disciplined counterpart did in those exact minutes (15m screen-free wake → 75m unbroken study blocks → 15m intentional resets).
+   - **Ideal Mirror Delta:** Displays exact deep-study hours lost (e.g., `-3h 40m`) across the same clock.
+2. **The 3 Vital Signs (Middle):**
    - **Morning Tax:** `38m social before studying`
-   - **Median Focus Before Escape:** `4m 12s`
-   - **Longest Unbroken Block:** `11m` *(19 escapes total)*
+   - **Median Before Escape:** `4m 12s`
+   - **Ideal Mirror Delta & Best Block:** `-3h 40m` (`11m` best block, `19 escapes`)
 3. **The 1-Line Verdict (Bottom):**
    - Generated deterministically from the dominant failure mode:
-     - *High MPT:* "You didn't run out of willpower at 4 PM—you primed your brain for Reels at 7:12 AM."
+     - *High MPT:* "You didn't run out of willpower at 4 PM—you primed your brain for Reels at 7:12 AM, trailing your ideal counterpart by 3h 40m."
      - *Low TTFE + High IWR:* "You sat at your desk for 3 hours, but switched to random tabs every 4 minutes."
 4. **Tomorrow's Single Rule (CTA Button):**
    - `[ Apply Earned Unlock: Lock Social until first 25m Study Block ]`
