@@ -180,7 +180,7 @@ struct DayAutopsyApp: App {
             .padding(14)
             .frame(width: 296)
         } label: {
-            Text(monitor.statusBadge)
+            Text(monitor.eyeBreakPulse ? "◉ 20-20-20" : monitor.statusBadge)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))
         }
         .menuBarExtraStyle(.window)

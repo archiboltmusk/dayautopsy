@@ -167,6 +167,12 @@ struct DualTrackDNAStripView: View {
                             .blur(radius: isPro ? 0 : 4)
                             .opacity(isPro ? 1 : 0.42)
 
+                            // Faint Ultradian 90-minute BRAC energy wave overlay
+                            if isPro {
+                                ultradianWaveOverlay(width: width, height: 50)
+                                    .allowsHitTesting(false)
+                            }
+
                             nowMarker(width: width, height: 54)
 
                             if !isPro {
@@ -210,10 +216,15 @@ struct DualTrackDNAStripView: View {
                                 if clampedEnd > startHour && clampedStart < endHour {
                                     let x = xPosition(forHour: clampedStart, width: width)
                                     let segWidth = max(2, xPosition(forHour: clampedEnd, width: width) - x)
+                                    let isFragment = event.durationSeconds < 120
+                                    let segHeight: CGFloat = event.category == .deepFocus
+                                        ? (event.durationSeconds >= 1800 ? 32 : (isFragment ? 16 : 26))
+                                        : (isFragment ? 12 : 20)
+                                    let segOpacity: Double = isFragment ? 0.50 : 1.0
 
-                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                        .fill(color(for: event.category).gradient)
-                                        .frame(width: segWidth, height: 32)
+                                    RoundedRectangle(cornerRadius: isFragment ? 1 : 2.5, style: .continuous)
+                                        .fill(color(for: event.category).gradient.opacity(segOpacity))
+                                        .frame(width: segWidth, height: segHeight)
                                         .offset(x: x)
                                         .help("\(event.appName)\(event.domainOrTitle.isEmpty ? "" : " (\(event.domainOrTitle))") — \(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))")
                                 }
@@ -304,6 +315,25 @@ struct DualTrackDNAStripView: View {
             }
         }
         .frame(height: 16)
+    }
+
+    private func ultradianWaveOverlay(width: CGFloat, height: CGFloat) -> some View {
+        Path { path in
+            let steps = 96
+            for i in 0...steps {
+                let ratio = CGFloat(i) / CGFloat(steps)
+                let hour = startHour + Double(ratio) * (endHour - startHour)
+                let amp = BioPhysicsEngine.ultradianAmplitude(atHour: hour)
+                let x = ratio * width
+                let y = height - CGFloat(amp) * (height - 10) - 5
+                if i == 0 {
+                    path.move(to: CGPoint(x: x, y: y))
+                } else {
+                    path.addLine(to: CGPoint(x: x, y: y))
+                }
+            }
+        }
+        .stroke(Color.white.opacity(0.28), style: StrokeStyle(lineWidth: 1.1, dash: [3, 3]))
     }
 
     @ViewBuilder

@@ -3,8 +3,10 @@ import SwiftUI
 /// Ambient atmospheric backdrop so Liquid Glass surfaces have subtle depth to refract.
 struct LiquidGlassBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
+    private var circadian: CircadianPhase { CircadianPhase.current() }
 
     var body: some View {
+        let blooms = circadian.bloomColors
         ZStack {
             LinearGradient(
                 colors: colorScheme == .dark
@@ -22,21 +24,21 @@ struct LiquidGlassBackdrop: View {
                 endPoint: .bottomTrailing
             )
 
-            // Subtle ambient color blooms for glass refraction
+            // Subtle circadian-shifted color blooms for calm glass refraction
             RadialGradient(
-                colors: [Color.green.opacity(colorScheme == .dark ? 0.16 : 0.10), .clear],
+                colors: [blooms.primary.opacity(colorScheme == .dark ? 0.14 : 0.09), .clear],
                 center: .topLeading,
                 startRadius: 20,
-                endRadius: 420
+                endRadius: 440
             )
             RadialGradient(
-                colors: [Color.blue.opacity(colorScheme == .dark ? 0.18 : 0.11), .clear],
+                colors: [blooms.secondary.opacity(colorScheme == .dark ? 0.16 : 0.10), .clear],
                 center: .topTrailing,
                 startRadius: 20,
-                endRadius: 460
+                endRadius: 480
             )
             RadialGradient(
-                colors: [Color.teal.opacity(colorScheme == .dark ? 0.12 : 0.08), .clear],
+                colors: [circadian.accentColor.opacity(colorScheme == .dark ? 0.09 : 0.06), .clear],
                 center: .bottom,
                 startRadius: 40,
                 endRadius: 520

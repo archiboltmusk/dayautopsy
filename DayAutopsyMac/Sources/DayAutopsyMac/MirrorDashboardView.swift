@@ -423,6 +423,10 @@ struct MirrorDashboardView: View {
 
             protocolBriefCard(monitor.protocolBrief)
 
+            BioPulseStripView(monitor: monitor)
+
+            OpenLoopAnchorCard(monitor: monitor)
+
             DualTrackDNAStripView(
                 blueprint: monitor.activeBlueprint,
                 events: monitor.selectedEvents,
@@ -629,6 +633,8 @@ struct MirrorDashboardView: View {
             }
 
             GrandTestAndDecaySection(monitor: monitor)
+
+            MealSlumpInsightsCard(events: monitor.allEvents, mirrorMode: monitor.mirrorModeEnabled)
         }
     }
 
@@ -816,6 +822,34 @@ struct MirrorDashboardView: View {
                         Text("Launch at Login")
                             .font(.callout.weight(.medium))
                         Text("Starts quietly in the menu bar when you sign in to macOS.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                Toggle(isOn: Binding(
+                    get: { monitor.acousticCuesEnabled },
+                    set: { monitor.setAcousticCues($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Acoustic Focus Cues")
+                            .font(.callout.weight(.medium))
+                        Text("Subtle harmonic chimes at block start, 90m lock-in, and recovery end.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                Toggle(isOn: Binding(
+                    get: { monitor.sleepDebtGateEnabled },
+                    set: { _ in monitor.toggleSleepDebtGate() }
+                )) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Sleep-Debt Target Gate")
+                            .font(.callout.weight(.medium))
+                        Text("Automatically softens today's Reference Twin target after late-night screen activity (00:30–04:30).")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

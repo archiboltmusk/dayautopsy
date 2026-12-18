@@ -111,6 +111,17 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var selectedTwinBlockID: UUID? = nil
     @Published var studyStack: StudyStack = .universal
 
+    // Bio-physics, psychology & biohack state (100% local UserDefaults)
+    @Published var currentFocusMomentum: Double = 0.0
+    @Published var currentFocusRunSeconds: Int = 0
+    @Published var eyeBreakPulse: Bool = false
+    @Published var lastLockedMilestoneLabel: String? = nil
+    @Published var postureCueText: String? = nil
+    @Published var nextOpenLoop: String = ""
+    @Published var ifThenAnchor: String = ""
+    @Published var acousticCuesEnabled: Bool = true
+    @Published var sleepDebtGateEnabled: Bool = false
+
     // Indian medical prep state (100% local UserDefaults)
     @Published private(set) var subjectLastTouched: [String: Date] = [:]
     @Published private(set) var mcqHistory: [String: Int] = [:]
@@ -232,6 +243,10 @@ final class WorkspaceMonitor: ObservableObject {
     private let grandTestsKey = "dayautopsy.medical.grandTests"
     private let blueprintDefaultsKey = "dayautopsy.blueprint.name"
     private let studyStackDefaultsKey = "dayautopsy.study.stack"
+    private let openLoopDefaultsKey = "dayautopsy.bio.openLoop"
+    private let ifThenDefaultsKey = "dayautopsy.bio.ifThen"
+    private let acousticCuesDefaultsKey = "dayautopsy.bio.acousticCues"
+    private let sleepDebtGateDefaultsKey = "dayautopsy.bio.sleepDebtGate"
     private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
     private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
     private let driftNudgeDefaultsKey = "dayautopsy.nudge.enabled"
@@ -244,6 +259,10 @@ final class WorkspaceMonitor: ObservableObject {
     private var lastTickDate: Date = Date()
     private var ticksSinceSave: Int = 0
     private var driftNudgeSnoozedUntil: Date = .distantPast
+    private var continuousScreenFocusSeconds: Int = 0
+    private var eyePulseRemainingSeconds: Int = 0
+    private var lastNeutralLookupSeconds: Int = 0
+    private var reached90mMilestone: Bool = false
     private var cachedBrowserBundleID: String = ""
     private var cachedBrowserContext: BrowserContextResult = .empty
     private var lastBrowserPollDate: Date = .distantPast
@@ -382,9 +401,14 @@ final class WorkspaceMonitor: ObservableObject {
     }
 
     var selectedTargetHours: Double {
-        selectedRange == .last7Days
+        let base = selectedRange == .last7Days
             ? activeBlueprint.totalFocusHours * 7.0
             : activeBlueprint.totalFocusHours
+        if selectedRange == .today {
+            let lateMin = BioPhysicsEngine.detectedLateNightMinutes(in: allEvents)
+            return base * BioPhysicsEngine.sleepAdjustedScale(lateNightMinutes: lateMin, gateEnabled: sleepDebtGateEnabled)
+        }
+        return base
     }
 
     var twinDeltaMinutes: Int {
@@ -392,7 +416,9 @@ final class WorkspaceMonitor: ObservableObject {
         let expectedHours: Double
         switch selectedRange {
         case .today:
-            expectedHours = expectedTwinFocusHours(atHour: hourFraction(from: Date()))
+            let lateMin = BioPhysicsEngine.detectedLateNightMinutes(in: allEvents)
+            let scale = BioPhysicsEngine.sleepAdjustedScale(lateNightMinutes: lateMin, gateEnabled: sleepDebtGateEnabled)
+            expectedHours = expectedTwinFocusHours(atHour: hourFraction(from: Date())) * scale
         case .yesterday:
             expectedHours = activeBlueprint.totalFocusHours
         case .last7Days:
@@ -585,6 +611,12 @@ final class WorkspaceMonitor: ObservableObject {
            let matchedStack = StudyStack(rawValue: savedStack) {
             self.studyStack = matchedStack
         }
+        self.nextOpenLoop = defaults.string(forKey: openLoopDefaultsKey) ?? ""
+        self.ifThenAnchor = defaults.string(forKey: ifThenDefaultsKey) ?? ""
+        self.acousticCuesEnabled = defaults.object(forKey: acousticCuesDefaultsKey) == nil
+            ? true
+            : defaults.bool(forKey: acousticCuesDefaultsKey)
+        self.sleepDebtGateEnabled = defaults.bool(forKey: sleepDebtGateDefaultsKey)
 
         #if ENABLE_SWIFTDATA
         let schema = Schema([AttentionEvent.self])
@@ -684,6 +716,7 @@ final class WorkspaceMonitor: ObservableObject {
         recoveryRemainingSeconds = max(60, minutes * 60)
         showDriftBanner = false
         continuousDriftSeconds = 0
+        BioPhysicsEngine.playCue(.blockStart, enabled: acousticCuesEnabled)
 
         if switchToAnchor, let anchor = lastFocusApp,
            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: anchor.bundleID) {
@@ -707,6 +740,29 @@ final class WorkspaceMonitor: ObservableObject {
         studyStack = stack
         UserDefaults.standard.set(stack.rawValue, forKey: studyStackDefaultsKey)
         objectWillChange.send()
+    }
+
+    func saveBioAnchors() {
+        let defaults = UserDefaults.standard
+        defaults.set(nextOpenLoop.trimmingCharacters(in: .whitespacesAndNewlines), forKey: openLoopDefaultsKey)
+        defaults.set(ifThenAnchor.trimmingCharacters(in: .whitespacesAndNewlines), forKey: ifThenDefaultsKey)
+    }
+
+    func toggleSleepDebtGate() {
+        sleepDebtGateEnabled.toggle()
+        UserDefaults.standard.set(sleepDebtGateEnabled, forKey: sleepDebtGateDefaultsKey)
+        objectWillChange.send()
+    }
+
+    func setAcousticCues(_ enabled: Bool) {
+        acousticCuesEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: acousticCuesDefaultsKey)
+    }
+
+    func logNSDRBlock(minutes: Int = 15) {
+        logOfflineBlock(label: "NSDR / Neural Recovery", minutes: minutes, category: .deepFocus)
+        postureCueText = "NSDR logged — prefrontal cortex reset complete."
+        BioPhysicsEngine.playCue(.lockMilestone, enabled: acousticCuesEnabled)
     }
 
     func setCategory(_ category: AttentionCategory, forKey key: String) {
@@ -931,8 +987,21 @@ final class WorkspaceMonitor: ObservableObject {
         defaults.removeObject(forKey: grandTestsKey)
         defaults.removeObject(forKey: blueprintDefaultsKey)
         defaults.removeObject(forKey: studyStackDefaultsKey)
+        defaults.removeObject(forKey: openLoopDefaultsKey)
+        defaults.removeObject(forKey: ifThenDefaultsKey)
+        defaults.removeObject(forKey: acousticCuesDefaultsKey)
+        defaults.removeObject(forKey: sleepDebtGateDefaultsKey)
         activeBlueprint = .medicalExamHighYield
         studyStack = .universal
+        nextOpenLoop = ""
+        ifThenAnchor = ""
+        acousticCuesEnabled = true
+        sleepDebtGateEnabled = false
+        currentFocusMomentum = 0.0
+        currentFocusRunSeconds = 0
+        eyeBreakPulse = false
+        lastLockedMilestoneLabel = nil
+        postureCueText = nil
         objectWillChange.send()
     }
 
@@ -1071,6 +1140,54 @@ final class WorkspaceMonitor: ObservableObject {
             if currentCategory == .deepFocus {
                 lastFocusApp = (bundleID: bundleID, appName: appName)
                 accumulateSubjectFocus(title: context.title, label: context.label, deltaSeconds: delta)
+
+                // Activation Energy Ramp (0–4m Ignition -> 5m+ Locked -> 90m+ Deep Flow)
+                lastNeutralLookupSeconds = 0
+                currentFocusRunSeconds += delta
+                continuousScreenFocusSeconds += delta
+                let rampGain = Double(delta) / 1800.0 // reaches full 1.0 momentum at ~30m sustained focus
+                currentFocusMomentum = min(1.0, currentFocusMomentum + rampGain)
+
+                // 20-20-20 Eye-Strain Micro-Pulse (zero modal popups)
+                if continuousScreenFocusSeconds >= 1200 {
+                    continuousScreenFocusSeconds = 0
+                    eyeBreakPulse = true
+                    eyePulseRemainingSeconds = 20
+                }
+
+                // 90m Ultradian Peak Lock-In Stamp + Hydration/Posture Checkpoint
+                if currentFocusRunSeconds >= 5400 && !reached90mMilestone {
+                    reached90mMilestone = true
+                    let mins = currentFocusRunSeconds / 60
+                    lastLockedMilestoneLabel = "Locked · \(mins)m"
+                    postureCueText = "90m ultradian peak hit — stand up, drop shoulders, drink water (2m)."
+                    BioPhysicsEngine.playCue(.lockMilestone, enabled: acousticCuesEnabled)
+                }
+            } else if currentCategory == .neutralUtility {
+                // Momentum Decay: gentle coast during brief <90s lookups instead of binary streak reset
+                lastNeutralLookupSeconds += delta
+                if lastNeutralLookupSeconds <= 90 {
+                    currentFocusMomentum = max(0.0, currentFocusMomentum - Double(delta) * 0.0012)
+                } else {
+                    currentFocusRunSeconds = 0
+                    reached90mMilestone = false
+                    currentFocusMomentum = max(0.0, currentFocusMomentum - Double(delta) * 0.008)
+                }
+                continuousScreenFocusSeconds = 0
+            } else {
+                // Sustained drift collapses kinetic momentum
+                currentFocusRunSeconds = 0
+                reached90mMilestone = false
+                continuousScreenFocusSeconds = 0
+                lastNeutralLookupSeconds = 0
+                currentFocusMomentum = max(0.0, currentFocusMomentum - Double(delta) * 0.02)
+            }
+
+            if eyePulseRemainingSeconds > 0 {
+                eyePulseRemainingSeconds = max(0, eyePulseRemainingSeconds - delta)
+                if eyePulseRemainingSeconds == 0 {
+                    eyeBreakPulse = false
+                }
             }
 
             // Live 25m Recovery Block countdown (automatically paused when idle)
@@ -1078,6 +1195,8 @@ final class WorkspaceMonitor: ObservableObject {
                 recoveryRemainingSeconds = max(0, recoveryRemainingSeconds - delta)
                 if recoveryRemainingSeconds == 0 {
                     recoveryCompletedToday += 1
+                    postureCueText = "Recovery sprint done — stand up, drop shoulders, sip water (2m)."
+                    BioPhysicsEngine.playCue(.blockEnd, enabled: acousticCuesEnabled)
                 }
             }
 
