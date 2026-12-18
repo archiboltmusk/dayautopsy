@@ -73,6 +73,14 @@ struct MirrorDashboardView: View {
         .sheet(isPresented: $licenseManager.showLicenseSheet) {
             LicenseView(licenseManager: licenseManager)
         }
+        .alert("Delete all local data?", isPresented: $monitor.showDeleteConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Everything", role: .destructive) {
+                monitor.deleteAllData()
+            }
+        } message: {
+            Text("This permanently removes all logged events, custom rules, and study keywords from this Mac.")
+        }
     }
 
     // MARK: - Sidebar
@@ -252,6 +260,35 @@ struct MirrorDashboardView: View {
             }
             .liquidGlassButton()
 
+            Menu {
+                Section("Deep Focus") {
+                    Button("Hardcopy Notes · 30m") {
+                        monitor.logOfflineBlock(label: "Hardcopy Notes", minutes: 30, category: .deepFocus)
+                    }
+                    Button("Hardcopy Notes · 60m") {
+                        monitor.logOfflineBlock(label: "Hardcopy Notes", minutes: 60, category: .deepFocus)
+                    }
+                    Button("iPad / Marrow App · 30m") {
+                        monitor.logOfflineBlock(label: "iPad / Marrow App", minutes: 30, category: .deepFocus)
+                    }
+                    Button("iPad / Marrow App · 60m") {
+                        monitor.logOfflineBlock(label: "iPad / Marrow App", minutes: 60, category: .deepFocus)
+                    }
+                }
+                Section("Neutral / Duty") {
+                    Button("Ward Duty / Rounds · 60m") {
+                        monitor.logOfflineBlock(label: "Ward Duty / Rounds", minutes: 60, category: .neutralUtility)
+                    }
+                    Button("Planned Break / Meal · 30m") {
+                        monitor.logOfflineBlock(label: "Planned Break / Meal", minutes: 30, category: .neutralUtility)
+                    }
+                }
+            } label: {
+                Label("Log Offline", systemImage: "plus.circle")
+                    .font(.caption.weight(.semibold))
+            }
+            .liquidGlassButton()
+
             Picker("Range", selection: $monitor.selectedRange) {
                 ForEach(HistoryRange.allCases) { range in
                     Text(range.rawValue).tag(range)
@@ -259,7 +296,7 @@ struct MirrorDashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 210)
 
             Menu {
                 Button {
@@ -617,6 +654,121 @@ struct MirrorDashboardView: View {
                         .padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.035)))
                     }
+                }
+            }
+            .padding(18)
+            .liquidGlassCard(cornerRadius: 20)
+
+            // Custom Study Keywords card
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("Custom Study Keywords", systemImage: "text.magnifyingglass")
+                        .font(.headline)
+                    Spacer()
+                    Text("\(monitor.focusTitleKeywords.count) built-in + \(monitor.customKeywords.count) custom")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text("YouTube and browser tabs matching these keywords are promoted to Deep Focus automatically.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 8) {
+                    TextField("e.g. robbins, surgery notes, eeg", text: $monitor.keywordDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { monitor.addCustomKeyword() }
+
+                    Button("Add") {
+                        monitor.addCustomKeyword()
+                    }
+                    .liquidGlassButton(prominent: true)
+                    .disabled(monitor.keywordDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if !monitor.customKeywords.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(monitor.customKeywords, id: \.self) { keyword in
+                                HStack(spacing: 5) {
+                                    Text(keyword)
+                                        .font(.caption.weight(.medium))
+                                    Button {
+                                        monitor.removeCustomKeyword(keyword)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .liquidGlassCapsule(tint: .green)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(18)
+            .liquidGlassCard(cornerRadius: 20)
+
+            // App & Data Privacy card
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("App & Data Privacy", systemImage: "lock.shield")
+                        .font(.headline)
+                    Spacer()
+                    Text("100% local · Zero cloud")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+
+                Toggle(isOn: Binding(
+                    get: { monitor.launchAtLoginEnabled },
+                    set: { monitor.setLaunchAtLogin($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Launch at Login")
+                            .font(.callout.weight(.medium))
+                        Text("Starts quietly in the menu bar when you sign in to macOS.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                if let error = monitor.launchAtLoginError {
+                    Text(error)
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+
+                Divider().opacity(0.35)
+
+                HStack(spacing: 10) {
+                    Button {
+                        monitor.exportCSV()
+                    } label: {
+                        Label("Export CSV", systemImage: "tablecells")
+                    }
+                    .liquidGlassButton()
+
+                    Button {
+                        monitor.revealDataFile()
+                    } label: {
+                        Label("Reveal events.json", systemImage: "folder")
+                    }
+                    .liquidGlassButton()
+
+                    Spacer()
+
+                    Button(role: .destructive) {
+                        monitor.showDeleteConfirmation = true
+                    } label: {
+                        Label("Delete All Data", systemImage: "trash")
+                    }
+                    .liquidGlassButton()
+                    .tint(.red)
                 }
             }
             .padding(18)

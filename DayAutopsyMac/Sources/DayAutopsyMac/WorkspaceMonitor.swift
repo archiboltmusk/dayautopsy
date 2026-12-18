@@ -3,6 +3,7 @@ import Combine
 import CoreGraphics
 import DayAutopsyCore
 import Foundation
+import ServiceManagement
 import SwiftUI
 
 #if ENABLE_SWIFTDATA
@@ -90,6 +91,11 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var eventsToday: [AttentionEvent] = []
     @Published var activeBlueprint: ReferenceBlueprint = .medicalExamHighYield
     @Published private(set) var customOverrides: [String: String] = [:]
+    @Published private(set) var customKeywords: [String] = []
+    @Published var keywordDraft: String = ""
+    @Published var launchAtLoginEnabled: Bool = false
+    @Published var launchAtLoginError: String? = nil
+    @Published var showDeleteConfirmation: Bool = false
 
     // User preferences (persisted in UserDefaults)
     @Published var mirrorModeEnabled: Bool {
@@ -184,6 +190,7 @@ final class WorkspaceMonitor: ObservableObject {
     ]
 
     private let overridesDefaultsKey = "dayautopsy.category.overrides"
+    private let keywordsDefaultsKey = "dayautopsy.study.keywords"
     private let blueprintDefaultsKey = "dayautopsy.blueprint.name"
     private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
     private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
@@ -482,6 +489,12 @@ final class WorkspaceMonitor: ObservableObject {
         if let saved = defaults.dictionary(forKey: overridesDefaultsKey) as? [String: String] {
             self.customOverrides = saved
         }
+        if let savedKeywords = defaults.stringArray(forKey: keywordsDefaultsKey) {
+            self.customKeywords = savedKeywords
+        }
+        if #available(macOS 13.0, *) {
+            self.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
+        }
         self.mirrorModeEnabled = defaults.bool(forKey: mirrorModeDefaultsKey)
         self.sortChronological = defaults.bool(forKey: sortChronologicalDefaultsKey)
         self.driftNudgeEnabled = defaults.object(forKey: driftNudgeDefaultsKey) == nil
@@ -624,9 +637,138 @@ final class WorkspaceMonitor: ObservableObject {
         reclassifyAllEvents()
     }
 
+    func addCustomKeyword() {
+        let cleaned = keywordDraft.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        keywordDraft = ""
+        guard !customKeywords.contains(cleaned), !focusTitleKeywords.contains(cleaned) else { return }
+        customKeywords.append(cleaned)
+        customKeywords.sort()
+        UserDefaults.standard.set(customKeywords, forKey: keywordsDefaultsKey)
+    }
+
+    func removeCustomKeyword(_ keyword: String) {
+        customKeywords.removeAll { $0 == keyword }
+        UserDefaults.standard.set(customKeywords, forKey: keywordsDefaultsKey)
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard #available(macOS 13.0, *) else { return }
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
+            launchAtLoginError = "Move DayAutopsy.app to /Applications to enable Launch at Login."
+        }
+    }
+
+    func logOfflineBlock(label: String, minutes: Int, category: AttentionCategory) {
+        let duration = max(60, minutes * 60)
+        let startDate = Date().addingTimeInterval(-TimeInterval(duration))
+        let event = AttentionEvent(
+            timestamp: startDate,
+            bundleIdentifier: "com.dayautopsy.offline",
+            appName: "Offline Study",
+            domainOrTitle: label,
+            category: category,
+            durationSeconds: duration,
+            isEscapeFromFocus: false
+        )
+        allEvents.insert(event, at: 0)
+        allEvents.sort { $0.timestamp > $1.timestamp }
+        #if ENABLE_SWIFTDATA
+        modelContext?.insert(event)
+        #endif
+        persistEvents()
+        refreshTodayTotals()
+        objectWillChange.send()
+    }
+
+    func exportCSV() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "DayAutopsy-Events.csv"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let formatter = ISO8601DateFormatter()
+        var lines: [String] = ["Timestamp,App,DomainOrTitle,Category,DurationSeconds,IsEscape"]
+        for event in allEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
+            let ts = formatter.string(from: event.timestamp)
+            let app = Self.csvEscape(event.appName)
+            let domain = Self.csvEscape(event.domainOrTitle)
+            let cat = Self.csvEscape(event.category.rawValue)
+            lines.append("\(ts),\(app),\(domain),\(cat),\(event.durationSeconds),\(event.isEscapeFromFocus)")
+        }
+        let csv = lines.joined(separator: "\n")
+        try? csv.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    func revealDataFile() {
+        #if !ENABLE_SWIFTDATA
+        if !FileManager.default.fileExists(atPath: storageURL.path) {
+            persistEvents()
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([storageURL])
+        #endif
+    }
+
+    func deleteAllData() {
+        #if ENABLE_SWIFTDATA
+        for event in allEvents {
+            modelContext?.delete(event)
+        }
+        try? modelContext?.save()
+        #else
+        try? FileManager.default.removeItem(at: storageURL)
+        #endif
+
+        allEvents.removeAll()
+        eventsToday.removeAll()
+        customOverrides.removeAll()
+        customKeywords.removeAll()
+        keywordDraft = ""
+        currentEvent = nil
+        lastFocusApp = nil
+        lastObservedCategory = .neutralUtility
+        focusSecondsToday = 0
+        driftSecondsToday = 0
+        neutralSecondsToday = 0
+        escapeCountToday = 0
+        longestFocusStreakSeconds = 0
+        continuousDriftSeconds = 0
+        recoveryRemainingSeconds = 0
+        recoveryCompletedToday = 0
+        showDriftBanner = false
+
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: overridesDefaultsKey)
+        defaults.removeObject(forKey: keywordsDefaultsKey)
+        defaults.removeObject(forKey: blueprintDefaultsKey)
+        activeBlueprint = .medicalExamHighYield
+        objectWillChange.send()
+    }
+
+    private static func csvEscape(_ value: String) -> String {
+        if value.contains(",") || value.contains("\"") || value.contains("\n") {
+            return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        return value
+    }
+
     private func reclassifyAllEvents() {
         var previousCategory: AttentionCategory = .neutralUtility
         for event in allEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
+            if event.bundleIdentifier == "com.dayautopsy.offline" {
+                previousCategory = event.category
+                continue
+            }
             let newCategory = classify(appName: event.appName, domain: event.domainOrTitle, title: "")
             event.category = newCategory
             event.isEscapeFromFocus = (previousCategory == .deepFocus && newCategory == .drift)
@@ -807,7 +949,10 @@ final class WorkspaceMonitor: ObservableObject {
     private func isStudyTitle(_ title: String) -> Bool {
         let lower = title.lowercased()
         guard !lower.isEmpty else { return false }
-        return focusTitleKeywords.contains { lower.contains($0) }
+        if focusTitleKeywords.contains(where: { lower.contains($0) }) {
+            return true
+        }
+        return customKeywords.contains(where: { lower.contains($0) })
     }
 
     private func recordSwitch(bundleIdentifier: String, appName: String, label: String, title: String, at timestamp: Date) {

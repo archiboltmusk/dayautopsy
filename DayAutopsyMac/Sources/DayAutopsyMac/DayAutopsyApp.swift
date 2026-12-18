@@ -94,6 +94,35 @@ struct DayAutopsyApp: App {
                     }
                     .liquidGlassButton()
 
+                    Menu {
+                        Section("Deep Focus") {
+                            Button("Hardcopy Notes · 30m") {
+                                monitor.logOfflineBlock(label: "Hardcopy Notes", minutes: 30, category: .deepFocus)
+                            }
+                            Button("Hardcopy Notes · 60m") {
+                                monitor.logOfflineBlock(label: "Hardcopy Notes", minutes: 60, category: .deepFocus)
+                            }
+                            Button("iPad / Marrow App · 30m") {
+                                monitor.logOfflineBlock(label: "iPad / Marrow App", minutes: 30, category: .deepFocus)
+                            }
+                            Button("iPad / Marrow App · 60m") {
+                                monitor.logOfflineBlock(label: "iPad / Marrow App", minutes: 60, category: .deepFocus)
+                            }
+                        }
+                        Section("Neutral / Duty") {
+                            Button("Ward Duty / Rounds · 60m") {
+                                monitor.logOfflineBlock(label: "Ward Duty / Rounds", minutes: 60, category: .neutralUtility)
+                            }
+                            Button("Planned Break / Meal · 30m") {
+                                monitor.logOfflineBlock(label: "Planned Break / Meal", minutes: 30, category: .neutralUtility)
+                            }
+                        }
+                    } label: {
+                        Label("Log Offline Block", systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .liquidGlassButton()
+
                     HStack(spacing: 8) {
                         Button {
                             monitor.toggleMonitoring()
