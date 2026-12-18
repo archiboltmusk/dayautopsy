@@ -8,13 +8,25 @@ struct MirrorDashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
 
+                // Hero row: Focus Score Ring + 3 Vital Metrics
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
+                    columns: [
+                        GridItem(.flexible(minimum: 230), spacing: 12),
+                        GridItem(.flexible(minimum: 150), spacing: 12),
+                        GridItem(.flexible(minimum: 150), spacing: 12),
+                        GridItem(.flexible(minimum: 150), spacing: 12)
+                    ],
                     spacing: 12
                 ) {
+                    FocusScoreRingCard(
+                        score: monitor.focusScore,
+                        label: monitor.focusScoreLabel,
+                        longestStreakSeconds: monitor.longestFocusStreakSeconds
+                    )
+
                     metricCard(
                         title: "Deep Focus",
                         value: WorkspaceMonitor.formatDetailedDuration(monitor.focusSecondsToday),
@@ -33,12 +45,17 @@ struct MirrorDashboardView: View {
                         subtitle: "Focus → Drift switches",
                         tint: .orange
                     )
-                    metricCard(
-                        title: "Focus Ratio",
-                        value: "\(Int((monitor.focusRatio * 100).rounded()))%",
-                        subtitle: "Focus / (Focus + Drift)",
-                        tint: .blue
+                }
+
+                // Native Swift Charts Row
+                HStack(alignment: .top, spacing: 12) {
+                    GhostPacerChartView(
+                        series: monitor.cumulativeSeries,
+                        deltaMinutes: monitor.twinDeltaMinutes,
+                        isPro: licenseManager.isPro,
+                        onUnlockPro: { licenseManager.showLicenseSheet = true }
                     )
+                    HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown)
                 }
 
                 DualTrackDNAStripView(
@@ -48,11 +65,20 @@ struct MirrorDashboardView: View {
                     onUnlockPro: { licenseManager.showLicenseSheet = true }
                 )
 
-                recentSwitchesSection
+                // Top Apps Ranked Chart + Recent Switches side-by-side
+                HStack(alignment: .top, spacing: 12) {
+                    TopTargetsChartView(targets: monitor.topTargets) { key, category in
+                        monitor.setCategory(category, forKey: key)
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    recentSwitchesSection
+                        .frame(maxWidth: .infinity)
+                }
             }
             .padding(20)
         }
-        .frame(minWidth: 760, minHeight: 540)
+        .frame(minWidth: 920, minHeight: 680)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             if !hasCompletedOnboarding {
@@ -126,7 +152,7 @@ struct MirrorDashboardView: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12)
@@ -144,87 +170,82 @@ struct MirrorDashboardView: View {
                 Text("Recent Context Switches")
                     .font(.headline)
                 Spacer()
-                Text("\(monitor.eventsToday.count) events today")
+                Text("\(monitor.eventsToday.count) events")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             if monitor.eventsToday.isEmpty {
-                Text("No app switches recorded yet today. Keep working and DayAutopsy will populate your timeline.")
+                Text("No app switches recorded yet today.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 24)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(monitor.eventsToday.prefix(25)), id: \.id) { event in
-                        HStack(spacing: 12) {
-                            Text(event.timestamp, format: .dateTime.hour().minute().second())
-                                .font(.caption.monospacedDigit())
+                    ForEach(Array(monitor.eventsToday.prefix(8)), id: \.id) { event in
+                        HStack(spacing: 10) {
+                            Text(event.timestamp, format: .dateTime.hour().minute())
+                                .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
-                                .frame(width: 72, alignment: .leading)
+                                .frame(width: 44, alignment: .leading)
 
                             Circle()
                                 .fill(badgeColor(for: event.category))
-                                .frame(width: 8, height: 8)
+                                .frame(width: 7, height: 7)
 
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text(event.appName)
-                                    .font(.subheadline.weight(.medium))
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
                                 if !event.domainOrTitle.isEmpty {
                                     Text(event.domainOrTitle)
-                                        .font(.caption)
+                                        .font(.caption2)
                                         .foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                 }
                             }
 
                             Spacer()
 
                             if event.isEscapeFromFocus {
-                                Text("↗ Escape")
-                                    .font(.caption2.weight(.semibold))
+                                Text("↗")
+                                    .font(.caption2.weight(.bold))
                                     .foregroundStyle(.red)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(Color.red.opacity(0.12)))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.red.opacity(0.14)))
                             }
 
-                            Text(event.category.shortLabel)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(badgeColor(for: event.category))
-                                .frame(width: 52, alignment: .trailing)
-
                             Text(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))
-                                .font(.caption.monospacedDigit())
+                                .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
-                                .frame(width: 64, alignment: .trailing)
+                                .frame(width: 52, alignment: .trailing)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
 
                         Divider()
                     }
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(nsColor: .controlBackgroundColor))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                )
             }
         }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
     }
 
     private func badgeColor(for category: AttentionCategory) -> Color {
         switch category {
-        case .deepFocus:
-            return .green
-        case .neutralUtility:
-            return .gray
-        case .drift:
-            return .red
+        case .deepFocus: return .green
+        case .neutralUtility: return .gray
+        case .drift: return .red
         }
     }
 }
