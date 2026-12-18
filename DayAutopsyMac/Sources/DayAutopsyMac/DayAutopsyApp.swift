@@ -8,6 +8,11 @@ struct DayAutopsyApp: App {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
+        Window("DayAutopsy — Reality Mirror", id: "reality-mirror") {
+            MirrorDashboardView(monitor: monitor, licenseManager: licenseManager)
+        }
+        .defaultSize(width: 920, height: 640)
+
         MenuBarExtra {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -77,11 +82,6 @@ struct DayAutopsyApp: App {
                 .font(.system(size: 12, weight: .medium, design: .monospaced))
         }
         .menuBarExtraStyle(.window)
-
-        Window("DayAutopsy — Reality Mirror", id: "reality-mirror") {
-            MirrorDashboardView(monitor: monitor, licenseManager: licenseManager)
-        }
-        .defaultSize(width: 920, height: 640)
     }
 
     private func statColumn(label: String, value: String, color: Color) -> some View {
