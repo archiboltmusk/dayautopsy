@@ -184,6 +184,7 @@ final class WorkspaceMonitor: ObservableObject {
     ]
 
     private let overridesDefaultsKey = "dayautopsy.category.overrides"
+    private let blueprintDefaultsKey = "dayautopsy.blueprint.name"
     private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
     private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
     private let driftNudgeDefaultsKey = "dayautopsy.nudge.enabled"
@@ -487,6 +488,10 @@ final class WorkspaceMonitor: ObservableObject {
             ? true
             : defaults.bool(forKey: driftNudgeDefaultsKey)
         self.receiptHideAppNames = defaults.bool(forKey: receiptPrivacyDefaultsKey)
+        if let savedBlueprint = defaults.string(forKey: blueprintDefaultsKey),
+           let matched = ReferenceBlueprint.allPresets.first(where: { $0.name == savedBlueprint }) {
+            self.activeBlueprint = matched
+        }
 
         #if ENABLE_SWIFTDATA
         let schema = Schema([AttentionEvent.self])
@@ -597,6 +602,12 @@ final class WorkspaceMonitor: ObservableObject {
 
     func cancelRecoveryBlock() {
         recoveryRemainingSeconds = 0
+    }
+
+    func selectBlueprint(_ blueprint: ReferenceBlueprint) {
+        activeBlueprint = blueprint
+        UserDefaults.standard.set(blueprint.name, forKey: blueprintDefaultsKey)
+        objectWillChange.send()
     }
 
     func setCategory(_ category: AttentionCategory, forKey key: String) {

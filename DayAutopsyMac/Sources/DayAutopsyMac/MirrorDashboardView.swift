@@ -233,6 +233,25 @@ struct MirrorDashboardView: View {
 
             Spacer()
 
+            Menu {
+                ForEach(ReferenceBlueprint.allPresets) { preset in
+                    Button {
+                        monitor.selectBlueprint(preset)
+                    } label: {
+                        HStack {
+                            Text(preset.name)
+                            if preset.name == monitor.activeBlueprint.name {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(monitor.activeBlueprint.shortName, systemImage: "calendar.badge.clock")
+                    .font(.caption.weight(.semibold))
+            }
+            .liquidGlassButton()
+
             Picker("Range", selection: $monitor.selectedRange) {
                 ForEach(HistoryRange.allCases) { range in
                     Text(range.rawValue).tag(range)
