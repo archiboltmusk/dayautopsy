@@ -144,6 +144,14 @@ struct MirrorDashboardView: View {
             Spacer()
 
             Button {
+                AutopsyReceiptExporter.exportPNG(monitor: monitor)
+            } label: {
+                Label("Export Receipt", systemImage: "square.and.arrow.up")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+
+            Button {
                 licenseManager.showLicenseSheet = true
             } label: {
                 Label(

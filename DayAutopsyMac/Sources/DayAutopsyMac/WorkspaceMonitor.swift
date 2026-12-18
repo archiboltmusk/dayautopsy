@@ -75,10 +75,17 @@ final class WorkspaceMonitor: ObservableObject {
     ]
 
     let anchorDomains: Set<String> = [
+        // International / reference
         "pubmed.ncbi.nlm.nih.gov",
         "radiopaedia.org",
         "osmosis.org",
-        "amboss.com"
+        "amboss.com",
+        // Indian NEET-PG / INI-CET platforms
+        "marrow.com",
+        "prepladder.com",
+        "cerebellumacademy.com",
+        "damsdelhi.com",
+        "doctutorials.com"
     ]
 
     let driftAppNames: Set<String> = [
@@ -88,7 +95,8 @@ final class WorkspaceMonitor: ObservableObject {
         "x",
         "reddit",
         "youtube",
-        "tiktok"
+        "tiktok",
+        "telegram"
     ]
 
     let driftDomains: Set<String> = [
@@ -97,7 +105,8 @@ final class WorkspaceMonitor: ObservableObject {
         "x.com",
         "twitter.com",
         "reddit.com",
-        "youtube.com"
+        "youtube.com",
+        "web.telegram.org"
     ]
 
     private let ignoredBundleIdentifiers: Set<String> = [
