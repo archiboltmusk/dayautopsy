@@ -11,7 +11,7 @@ struct DayAutopsyApp: App {
         Window("DayAutopsy — Reality Mirror", id: "reality-mirror") {
             MirrorDashboardView(monitor: monitor, licenseManager: licenseManager)
         }
-        .defaultSize(width: 920, height: 640)
+        .defaultSize(width: 1020, height: 740)
 
         MenuBarExtra {
             VStack(alignment: .leading, spacing: 12) {
@@ -32,19 +32,18 @@ struct DayAutopsyApp: App {
                     Text(licenseManager.isPro ? licenseManager.tier.rawValue : "Free")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(licenseManager.isPro ? .green : .secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .liquidGlassCapsule(tint: licenseManager.isPro ? .green : nil)
                 }
 
-                Divider()
-
-                HStack(spacing: 16) {
-                    statColumn(label: "Focus", value: WorkspaceMonitor.formatCompactDuration(monitor.focusSecondsToday), color: .green)
-                    statColumn(label: "Drift", value: WorkspaceMonitor.formatCompactDuration(monitor.driftSecondsToday), color: .red)
-                    statColumn(label: "Escapes", value: "\(monitor.escapeCountToday)", color: .orange)
+                HStack(spacing: 10) {
+                    statPill(label: "Focus", value: WorkspaceMonitor.formatCompactDuration(monitor.focusSecondsToday), color: .green)
+                    statPill(label: "Drift", value: WorkspaceMonitor.formatCompactDuration(monitor.driftSecondsToday), color: .red)
+                    statPill(label: "Escapes", value: "\(monitor.escapeCountToday)", color: .orange)
                 }
 
-                Divider()
-
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Button {
                         openWindow(id: "reality-mirror")
                         NSApp.activate(ignoringOtherApps: true)
@@ -52,7 +51,7 @@ struct DayAutopsyApp: App {
                         Label("Open Reality Mirror", systemImage: "rectangle.split.2x1")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .liquidGlassButton(prominent: true)
 
                     Button {
                         monitor.toggleMonitoring()
@@ -63,7 +62,7 @@ struct DayAutopsyApp: App {
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.bordered)
+                    .liquidGlassButton()
 
                     Button(role: .destructive) {
                         NSApplication.shared.terminate(nil)
@@ -76,7 +75,7 @@ struct DayAutopsyApp: App {
                 }
             }
             .padding(14)
-            .frame(width: 260)
+            .frame(width: 280)
         } label: {
             Text(monitor.statusBadge)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -84,7 +83,7 @@ struct DayAutopsyApp: App {
         .menuBarExtraStyle(.window)
     }
 
-    private func statColumn(label: String, value: String, color: Color) -> some View {
+    private func statPill(label: String, value: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.caption2)
@@ -94,5 +93,7 @@ struct DayAutopsyApp: App {
                 .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .liquidGlassCard(cornerRadius: 12, tint: color)
     }
 }

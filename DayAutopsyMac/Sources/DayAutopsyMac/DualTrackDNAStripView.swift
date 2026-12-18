@@ -23,16 +23,16 @@ struct DualTrackDNAStripView: View {
             VStack(alignment: .leading, spacing: 10) {
                 trackRow(label: "Reference Twin") { width in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.primary.opacity(0.06))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.07))
 
                         ForEach(blueprint.blocks) { block in
                             let x = xPosition(forHour: block.startHour, width: width)
                             let blockWidth = max(2, xPosition(forHour: block.endHour, width: width) - x)
 
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(color(for: block.category).opacity(block.category == .deepFocus ? 0.85 : 0.45))
-                                .frame(width: max(2, blockWidth - 1), height: 28)
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(color(for: block.category).gradient.opacity(block.category == .deepFocus ? 0.9 : 0.45))
+                                .frame(width: max(2, blockWidth - 1.5), height: 28)
                                 .offset(x: x)
                                 .help("\(block.title) (\(block.timeRangeFormatted)) — \(block.note)")
                         }
@@ -47,11 +47,11 @@ struct DualTrackDNAStripView: View {
                             } label: {
                                 Label("Unlock Reference Twin (Pro)", systemImage: "lock.fill")
                                     .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(Capsule().fill(Color(nsColor: .windowBackgroundColor).opacity(0.92)))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
                             }
                             .buttonStyle(.plain)
+                            .liquidGlassCapsule(tint: .blue, interactive: true)
                             .frame(maxWidth: .infinity, alignment: .center)
                         }
                     }
@@ -61,8 +61,8 @@ struct DualTrackDNAStripView: View {
 
                 trackRow(label: "Your Live Telemetry") { width in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.primary.opacity(0.06))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.07))
 
                         ForEach(events, id: \.id) { event in
                             let start = hourFraction(from: event.timestamp)
@@ -75,7 +75,7 @@ struct DualTrackDNAStripView: View {
                                 let segWidth = max(2, xPosition(forHour: clampedEnd, width: width) - x)
 
                                 Rectangle()
-                                    .fill(color(for: event.category))
+                                    .fill(color(for: event.category).gradient)
                                     .frame(width: segWidth, height: 28)
                                     .offset(x: x)
                                     .help("\(event.appName)\(event.domainOrTitle.isEmpty ? "" : " (\(event.domainOrTitle))") — \(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))")
@@ -92,14 +92,7 @@ struct DualTrackDNAStripView: View {
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func trackRow<Content: View>(label: String, @ViewBuilder content: @escaping (CGFloat) -> Content) -> some View {
@@ -139,8 +132,9 @@ struct DualTrackDNAStripView: View {
         let nowHour = hourFraction(from: Date())
         if nowHour >= startHour && nowHour <= endHour {
             Rectangle()
-                .fill(Color.primary.opacity(0.85))
-                .frame(width: 1.5, height: 30)
+                .fill(Color.primary.opacity(0.9))
+                .frame(width: 2, height: 30)
+                .shadow(color: .white.opacity(0.5), radius: 3)
                 .offset(x: xPosition(forHour: nowHour, width: width))
         }
     }

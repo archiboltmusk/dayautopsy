@@ -15,106 +15,109 @@ struct MirrorDashboardView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
+        ZStack {
+            LiquidGlassBackdrop()
 
-                // History range switcher
-                HStack(spacing: 12) {
-                    Picker("Range", selection: $monitor.selectedRange) {
-                        ForEach(HistoryRange.allCases) { range in
-                            Text(range.rawValue).tag(range)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+
+                    // History range switcher
+                    HStack(spacing: 12) {
+                        Picker("Range", selection: $monitor.selectedRange) {
+                            ForEach(HistoryRange.allCases) { range in
+                                Text(range.rawValue).tag(range)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 240)
+
+                        if monitor.isIdle {
+                            Label("Paused · AFK (\(WorkspaceMonitor.formatCompactDuration(monitor.idleSeconds)))", systemImage: "moon.zzz.fill")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .liquidGlassCapsule(tint: .orange)
+                        }
+
+                        Spacer()
+
+                        Text("\(displayedEvents.count) switches in \(monitor.selectedRange.rawValue)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 240)
 
-                    if monitor.isIdle {
-                        Label("Paused · AFK (\(WorkspaceMonitor.formatCompactDuration(monitor.idleSeconds)))", systemImage: "moon.zzz.fill")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.orange.opacity(0.14)))
+                    // Hero row: Focus Score Ring + 3 Vital Metrics
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(minimum: 230), spacing: 12),
+                            GridItem(.flexible(minimum: 150), spacing: 12),
+                            GridItem(.flexible(minimum: 150), spacing: 12),
+                            GridItem(.flexible(minimum: 150), spacing: 12)
+                        ],
+                        spacing: 12
+                    ) {
+                        FocusScoreRingCard(
+                            score: monitor.selectedFocusScore,
+                            label: monitor.selectedFocusScoreLabel,
+                            longestStreakSeconds: stats.bestStreakSeconds
+                        )
+
+                        metricCard(
+                            title: "Deep Focus",
+                            value: WorkspaceMonitor.formatDetailedDuration(stats.focusSeconds),
+                            subtitle: String(format: "Target: %.1fh", monitor.selectedTargetHours),
+                            tint: .green
+                        )
+                        metricCard(
+                            title: "Drift Time",
+                            value: WorkspaceMonitor.formatDetailedDuration(stats.driftSeconds),
+                            subtitle: "High-novelty escapes",
+                            tint: .red
+                        )
+                        metricCard(
+                            title: "Attention Escapes",
+                            value: "\(stats.escapes)",
+                            subtitle: "Focus → Drift switches",
+                            tint: .orange
+                        )
                     }
 
-                    Spacer()
+                    // Native Swift Charts Row
+                    HStack(alignment: .top, spacing: 12) {
+                        GhostPacerChartView(
+                            series: monitor.cumulativeSeries,
+                            deltaMinutes: monitor.twinDeltaMinutes,
+                            isPro: licenseManager.isPro,
+                            onUnlockPro: { licenseManager.showLicenseSheet = true }
+                        )
+                        HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown)
+                    }
 
-                    Text("\(displayedEvents.count) switches in \(monitor.selectedRange.rawValue)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                // Hero row: Focus Score Ring + 3 Vital Metrics
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(minimum: 230), spacing: 12),
-                        GridItem(.flexible(minimum: 150), spacing: 12),
-                        GridItem(.flexible(minimum: 150), spacing: 12),
-                        GridItem(.flexible(minimum: 150), spacing: 12)
-                    ],
-                    spacing: 12
-                ) {
-                    FocusScoreRingCard(
-                        score: monitor.selectedFocusScore,
-                        label: monitor.selectedFocusScoreLabel,
-                        longestStreakSeconds: stats.bestStreakSeconds
-                    )
-
-                    metricCard(
-                        title: "Deep Focus",
-                        value: WorkspaceMonitor.formatDetailedDuration(stats.focusSeconds),
-                        subtitle: String(format: "Target: %.1fh", monitor.selectedTargetHours),
-                        tint: .green
-                    )
-                    metricCard(
-                        title: "Drift Time",
-                        value: WorkspaceMonitor.formatDetailedDuration(stats.driftSeconds),
-                        subtitle: "High-novelty escapes",
-                        tint: .red
-                    )
-                    metricCard(
-                        title: "Attention Escapes",
-                        value: "\(stats.escapes)",
-                        subtitle: "Focus → Drift switches",
-                        tint: .orange
-                    )
-                }
-
-                // Native Swift Charts Row
-                HStack(alignment: .top, spacing: 12) {
-                    GhostPacerChartView(
-                        series: monitor.cumulativeSeries,
-                        deltaMinutes: monitor.twinDeltaMinutes,
+                    DualTrackDNAStripView(
+                        blueprint: monitor.activeBlueprint,
+                        events: displayedEvents,
                         isPro: licenseManager.isPro,
                         onUnlockPro: { licenseManager.showLicenseSheet = true }
                     )
-                    HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown)
-                }
 
-                DualTrackDNAStripView(
-                    blueprint: monitor.activeBlueprint,
-                    events: displayedEvents,
-                    isPro: licenseManager.isPro,
-                    onUnlockPro: { licenseManager.showLicenseSheet = true }
-                )
-
-                // Top Apps Ranked Chart + Recent Switches side-by-side
-                HStack(alignment: .top, spacing: 12) {
-                    TopTargetsChartView(targets: monitor.topTargets) { key, category in
-                        monitor.setCategory(category, forKey: key)
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    recentSwitchesSection
+                    // Top Apps Ranked Chart + Recent Switches side-by-side
+                    HStack(alignment: .top, spacing: 12) {
+                        TopTargetsChartView(targets: monitor.topTargets) { key, category in
+                            monitor.setCategory(category, forKey: key)
+                        }
                         .frame(maxWidth: .infinity)
+
+                        recentSwitchesSection
+                            .frame(maxWidth: .infinity)
+                    }
                 }
+                .padding(22)
             }
-            .padding(20)
         }
-        .frame(minWidth: 920, minHeight: 680)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: 940, minHeight: 700)
         .onAppear {
             if !hasCompletedOnboarding {
                 licenseManager.showOnboardingSheet = true
@@ -132,7 +135,7 @@ struct MirrorDashboardView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("DayAutopsy — Reality Mirror")
                     .font(.title2.weight(.semibold))
@@ -149,7 +152,7 @@ struct MirrorDashboardView: View {
                 Label("Export Receipt", systemImage: "square.and.arrow.up")
                     .font(.caption.weight(.semibold))
             }
-            .buttonStyle(.bordered)
+            .liquidGlassButton()
 
             Button {
                 licenseManager.showLicenseSheet = true
@@ -160,7 +163,7 @@ struct MirrorDashboardView: View {
                 )
                 .font(.caption.weight(.semibold))
             }
-            .buttonStyle(.bordered)
+            .liquidGlassButton()
             .tint(licenseManager.isPro ? .green : .blue)
 
             HStack(spacing: 6) {
@@ -171,14 +174,14 @@ struct MirrorDashboardView: View {
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Capsule().fill(Color.primary.opacity(0.06)))
+            .liquidGlassCapsule(tint: monitor.statusColor)
 
             Button(monitor.isRunning ? "Pause" : "Resume") {
                 monitor.toggleMonitoring()
             }
-            .buttonStyle(.borderedProminent)
+            .liquidGlassButton(prominent: true)
             .tint(monitor.isRunning ? .secondary : .green)
         }
     }
@@ -196,15 +199,8 @@ struct MirrorDashboardView: View {
                 .foregroundStyle(.tertiary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .padding(16)
+        .liquidGlassCard(cornerRadius: 20, tint: tint)
     }
 
     private var recentSwitchesSection: some View {
@@ -255,9 +251,9 @@ struct MirrorDashboardView: View {
                                 Text("↗")
                                     .font(.caption2.weight(.bold))
                                     .foregroundStyle(.red)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Capsule().fill(Color.red.opacity(0.14)))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .liquidGlassCapsule(tint: .red)
                             }
 
                             Text(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))
@@ -268,20 +264,13 @@ struct MirrorDashboardView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
 
-                        Divider()
+                        Divider().opacity(0.45)
                     }
                 }
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func badgeColor(for category: AttentionCategory) -> Color {

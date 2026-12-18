@@ -24,17 +24,18 @@ struct FocusScoreRingCard: View {
         HStack(spacing: 16) {
             ZStack {
                 Circle()
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 9)
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 9)
                 Circle()
                     .trim(from: 0, to: max(0.02, progress))
                     .stroke(
                         AngularGradient(
-                            colors: [ringColor.opacity(0.6), ringColor],
+                            colors: [ringColor.opacity(0.5), ringColor, ringColor.opacity(0.85)],
                             center: .center
                         ),
                         style: StrokeStyle(lineWidth: 9, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
+                    .shadow(color: ringColor.opacity(0.35), radius: 6)
                     .animation(.easeOut(duration: 0.4), value: progress)
 
                 VStack(spacing: 0) {
@@ -60,15 +61,8 @@ struct FocusScoreRingCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .padding(16)
+        .liquidGlassCard(cornerRadius: 20, tint: ringColor)
     }
 }
 
@@ -102,10 +96,10 @@ struct GhostPacerChartView: View {
                 Spacer()
                 Text(deltaText)
                     .font(.caption2.weight(.semibold).monospacedDigit())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill((deltaMinutes >= 0 ? Color.green : Color.orange).opacity(0.16)))
                     .foregroundStyle(deltaMinutes >= 0 ? .green : .orange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .liquidGlassCapsule(tint: deltaMinutes >= 0 ? .green : .orange)
             }
 
             ZStack {
@@ -117,7 +111,7 @@ struct GhostPacerChartView: View {
                         )
                         .foregroundStyle(
                             LinearGradient(
-                                colors: [Color.green.opacity(0.35), Color.green.opacity(0.02)],
+                                colors: [Color.green.opacity(0.38), Color.green.opacity(0.02)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -138,7 +132,7 @@ struct GhostPacerChartView: View {
                             y: .value("Focus Hours", point.cumulativeHours),
                             series: .value("Series", point.series)
                         )
-                        .foregroundStyle(Color.blue.opacity(0.75))
+                        .foregroundStyle(Color.cyan.opacity(0.8))
                         .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [5, 4]))
                         .interpolationMethod(.catmullRom)
                     }
@@ -176,25 +170,18 @@ struct GhostPacerChartView: View {
                         } label: {
                             Label("Unlock Twin Curve (Pro)", systemImage: "lock.fill")
                                 .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(Color(nsColor: .windowBackgroundColor).opacity(0.92)))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
                         }
                         .buttonStyle(.plain)
+                        .liquidGlassCapsule(tint: .blue, interactive: true)
                         .padding(.bottom, 8)
                     }
                 }
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .liquidGlassCard(cornerRadius: 20)
     }
 }
 
@@ -227,8 +214,8 @@ struct HourlyStackedBarChartView: View {
                         x: .value("Hour", bucket.label),
                         y: .value("Minutes", bucket.focusMinutes)
                     )
-                    .foregroundStyle(Color.green)
-                    .cornerRadius(2)
+                    .foregroundStyle(Color.green.gradient)
+                    .cornerRadius(3)
 
                     BarMark(
                         x: .value("Hour", bucket.label),
@@ -240,8 +227,8 @@ struct HourlyStackedBarChartView: View {
                         x: .value("Hour", bucket.label),
                         y: .value("Minutes", bucket.driftMinutes)
                     )
-                    .foregroundStyle(Color.red)
-                    .cornerRadius(2)
+                    .foregroundStyle(Color.red.gradient)
+                    .cornerRadius(3)
                 }
             }
             .chartXAxis {
@@ -268,14 +255,7 @@ struct HourlyStackedBarChartView: View {
             .frame(height: 190)
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func legendDot(_ color: Color, _ label: String) -> some View {
@@ -332,7 +312,7 @@ struct TopTargetsChartView: View {
                                     .font(.caption.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(.secondary)
 
-                                HStack(spacing: 3) {
+                                HStack(spacing: 4) {
                                     tagPill("F", target.category == .deepFocus, .green) {
                                         onSetCategory(target.key, .deepFocus)
                                     }
@@ -349,9 +329,9 @@ struct TopTargetsChartView: View {
                                 let fraction = CGFloat(target.totalSeconds) / CGFloat(maxSeconds)
                                 ZStack(alignment: .leading) {
                                     Capsule()
-                                        .fill(Color.primary.opacity(0.06))
+                                        .fill(Color.primary.opacity(0.08))
                                     Capsule()
-                                        .fill(categoryColor(target.category))
+                                        .fill(categoryColor(target.category).gradient)
                                         .frame(width: max(4, geo.size.width * fraction))
                                 }
                             }
@@ -362,34 +342,24 @@ struct TopTargetsChartView: View {
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func tagPill(_ title: String, _ isActive: Bool, _ color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.caption2.weight(.bold))
-                .frame(width: 20, height: 18)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(isActive ? color.opacity(0.25) : Color.primary.opacity(0.05))
-                )
+                .frame(width: 22, height: 19)
                 .foregroundStyle(isActive ? color : .secondary)
         }
         .buttonStyle(.plain)
+        .liquidGlassCapsule(tint: isActive ? color : nil, interactive: true)
     }
 
     private func categoryColor(_ category: AttentionCategory) -> Color {
         switch category {
         case .deepFocus: return .green
-        case .neutralUtility: return .gray.opacity(0.65)
+        case .neutralUtility: return .gray
         case .drift: return .red
         }
     }
