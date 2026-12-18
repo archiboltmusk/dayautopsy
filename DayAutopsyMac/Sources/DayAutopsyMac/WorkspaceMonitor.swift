@@ -108,6 +108,7 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var timelineFilter: TimelineFilter = .all
     @Published var timelineDisplayLimit: Int = 50
     @Published var automationPermissionDenied: Bool = false
+    @Published var selectedTwinBlockID: UUID? = nil
 
     // Indian medical prep state (100% local UserDefaults)
     @Published private(set) var subjectLastTouched: [String: Date] = [:]

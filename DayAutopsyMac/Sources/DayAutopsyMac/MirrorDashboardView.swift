@@ -409,15 +409,9 @@ struct MirrorDashboardView: View {
                 events: monitor.selectedEvents,
                 isPro: licenseManager.isPro,
                 mirrorMode: monitor.mirrorModeEnabled,
-                onUnlockPro: { licenseManager.showLicenseSheet = true }
-            )
-
-            ReferenceTwinProgressCard(
-                blueprint: monitor.activeBlueprint,
-                actualFocusSeconds: stats.focusSeconds,
                 selectedRange: monitor.selectedRange,
-                isPro: licenseManager.isPro,
-                mirrorMode: monitor.mirrorModeEnabled,
+                actualFocusSeconds: stats.focusSeconds,
+                selectedBlockID: $monitor.selectedTwinBlockID,
                 onUnlockPro: { licenseManager.showLicenseSheet = true }
             )
 
