@@ -6,10 +6,45 @@ struct MirrorDashboardView: View {
     @ObservedObject var licenseManager: LicenseManager
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
 
+    private var stats: (focusSeconds: Int, driftSeconds: Int, neutralSeconds: Int, escapes: Int, bestStreakSeconds: Int) {
+        monitor.selectedStats
+    }
+
+    private var displayedEvents: [AttentionEvent] {
+        monitor.selectedEvents
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+
+                // History range switcher
+                HStack(spacing: 12) {
+                    Picker("Range", selection: $monitor.selectedRange) {
+                        ForEach(HistoryRange.allCases) { range in
+                            Text(range.rawValue).tag(range)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 240)
+
+                    if monitor.isIdle {
+                        Label("Paused · AFK (\(WorkspaceMonitor.formatCompactDuration(monitor.idleSeconds)))", systemImage: "moon.zzz.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.orange.opacity(0.14)))
+                    }
+
+                    Spacer()
+
+                    Text("\(displayedEvents.count) switches in \(monitor.selectedRange.rawValue)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 // Hero row: Focus Score Ring + 3 Vital Metrics
                 LazyVGrid(
@@ -22,26 +57,26 @@ struct MirrorDashboardView: View {
                     spacing: 12
                 ) {
                     FocusScoreRingCard(
-                        score: monitor.focusScore,
-                        label: monitor.focusScoreLabel,
-                        longestStreakSeconds: monitor.longestFocusStreakSeconds
+                        score: monitor.selectedFocusScore,
+                        label: monitor.selectedFocusScoreLabel,
+                        longestStreakSeconds: stats.bestStreakSeconds
                     )
 
                     metricCard(
                         title: "Deep Focus",
-                        value: WorkspaceMonitor.formatDetailedDuration(monitor.focusSecondsToday),
-                        subtitle: String(format: "Target: %.1fh", monitor.activeBlueprint.totalFocusHours),
+                        value: WorkspaceMonitor.formatDetailedDuration(stats.focusSeconds),
+                        subtitle: String(format: "Target: %.1fh", monitor.selectedTargetHours),
                         tint: .green
                     )
                     metricCard(
                         title: "Drift Time",
-                        value: WorkspaceMonitor.formatDetailedDuration(monitor.driftSecondsToday),
+                        value: WorkspaceMonitor.formatDetailedDuration(stats.driftSeconds),
                         subtitle: "High-novelty escapes",
                         tint: .red
                     )
                     metricCard(
                         title: "Attention Escapes",
-                        value: "\(monitor.escapeCountToday)",
+                        value: "\(stats.escapes)",
                         subtitle: "Focus → Drift switches",
                         tint: .orange
                     )
@@ -60,7 +95,7 @@ struct MirrorDashboardView: View {
 
                 DualTrackDNAStripView(
                     blueprint: monitor.activeBlueprint,
-                    events: monitor.eventsToday,
+                    events: displayedEvents,
                     isPro: licenseManager.isPro,
                     onUnlockPro: { licenseManager.showLicenseSheet = true }
                 )
@@ -124,7 +159,7 @@ struct MirrorDashboardView: View {
                 Circle()
                     .fill(monitor.statusColor)
                     .frame(width: 8, height: 8)
-                Text(monitor.currentDomain.isEmpty ? monitor.currentAppName : "\(monitor.currentAppName) · \(monitor.currentDomain)")
+                Text(monitor.isIdle ? "AFK (paused)" : (monitor.currentDomain.isEmpty ? monitor.currentAppName : "\(monitor.currentAppName) · \(monitor.currentDomain)"))
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
             }
@@ -170,25 +205,25 @@ struct MirrorDashboardView: View {
                 Text("Recent Context Switches")
                     .font(.headline)
                 Spacer()
-                Text("\(monitor.eventsToday.count) events")
+                Text("\(displayedEvents.count) events")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            if monitor.eventsToday.isEmpty {
-                Text("No app switches recorded yet today.")
+            if displayedEvents.isEmpty {
+                Text("No app switches recorded for \(monitor.selectedRange.rawValue).")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 24)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(monitor.eventsToday.prefix(8)), id: \.id) { event in
+                    ForEach(Array(displayedEvents.prefix(8)), id: \.id) { event in
                         HStack(spacing: 10) {
-                            Text(event.timestamp, format: .dateTime.hour().minute())
+                            Text(event.timestamp, format: monitor.selectedRange == .last7Days ? .dateTime.weekday(.abbreviated).hour().minute() : .dateTime.hour().minute())
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
-                                .frame(width: 44, alignment: .leading)
+                                .frame(width: monitor.selectedRange == .last7Days ? 74 : 44, alignment: .leading)
 
                             Circle()
                                 .fill(badgeColor(for: event.category))

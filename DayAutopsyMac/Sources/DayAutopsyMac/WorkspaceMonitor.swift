@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreGraphics
 import DayAutopsyCore
 import Foundation
 import SwiftUI
@@ -7,6 +8,14 @@ import SwiftUI
 #if ENABLE_SWIFTDATA
 import SwiftData
 #endif
+
+enum HistoryRange: String, CaseIterable, Identifiable {
+    case today = "Today"
+    case yesterday = "Yesterday"
+    case last7Days = "7 Days"
+
+    var id: String { rawValue }
+}
 
 struct HourlyAttentionBucket: Identifiable {
     let hour: Int
@@ -40,6 +49,8 @@ struct CumulativePoint: Identifiable {
 @MainActor
 final class WorkspaceMonitor: ObservableObject {
     @Published var isRunning: Bool = false
+    @Published var isIdle: Bool = false
+    @Published var idleSeconds: Int = 0
     @Published var currentAppName: String = "—"
     @Published var currentDomain: String = ""
     @Published var currentCategory: AttentionCategory = .neutralUtility
@@ -48,9 +59,13 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var neutralSecondsToday: Int = 0
     @Published var escapeCountToday: Int = 0
     @Published var longestFocusStreakSeconds: Int = 0
+    @Published var selectedRange: HistoryRange = .today
+    @Published private(set) var allEvents: [AttentionEvent] = []
     @Published var eventsToday: [AttentionEvent] = []
     @Published var activeBlueprint: ReferenceBlueprint = .medicalExamHighYield
     @Published private(set) var customOverrides: [String: String] = [:]
+
+    let idleThresholdSeconds: TimeInterval = 120.0
 
     let anchorAppNames: Set<String> = [
         "preview",
@@ -110,12 +125,15 @@ final class WorkspaceMonitor: ObservableObject {
     private let storageURL: URL
     #endif
 
+    // MARK: - Menu Bar Readouts (Always Today)
+
     var statusBadge: String {
-        "● \(Self.formatCompactDuration(focusSecondsToday))  ○ \(Self.formatCompactDuration(driftSecondsToday))  ↗ \(escapeCountToday)"
+        let base = "● \(Self.formatCompactDuration(focusSecondsToday))  ○ \(Self.formatCompactDuration(driftSecondsToday))  ↗ \(escapeCountToday)"
+        return isIdle ? "\(base)  AFK" : base
     }
 
     var statusColor: Color {
-        if !isRunning {
+        if !isRunning || isIdle {
             return .secondary
         }
         switch currentCategory {
@@ -128,26 +146,55 @@ final class WorkspaceMonitor: ObservableObject {
         }
     }
 
-    var focusRatio: Double {
-        let tracked = focusSecondsToday + driftSecondsToday
-        guard tracked > 0 else { return 0 }
-        return Double(focusSecondsToday) / Double(tracked)
+    // MARK: - Range-Filtered Analytics
+
+    var selectedEvents: [AttentionEvent] {
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: Date())
+
+        switch selectedRange {
+        case .today:
+            return allEvents.filter { $0.timestamp >= startOfToday }
+        case .yesterday:
+            guard let startOfYesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday) else {
+                return []
+            }
+            return allEvents.filter { $0.timestamp >= startOfYesterday && $0.timestamp < startOfToday }
+        case .last7Days:
+            guard let startOfWindow = calendar.date(byAdding: .day, value: -6, to: startOfToday) else {
+                return allEvents
+            }
+            return allEvents.filter { $0.timestamp >= startOfWindow }
+        }
     }
 
-    var focusScore: Int {
-        let tracked = focusSecondsToday + driftSecondsToday
+    var selectedStats: (focusSeconds: Int, driftSeconds: Int, neutralSeconds: Int, escapes: Int, bestStreakSeconds: Int) {
+        Self.computeStats(for: selectedEvents)
+    }
+
+    var selectedFocusRatio: Double {
+        let stats = selectedStats
+        let tracked = stats.focusSeconds + stats.driftSeconds
         guard tracked > 0 else { return 0 }
-        let ratioScore = focusRatio * 75.0
-        let streakBonus = min(25.0, (Double(longestFocusStreakSeconds) / 3600.0) * 25.0)
-        let escapePenalty = min(25.0, Double(escapeCountToday) * 3.0)
+        return Double(stats.focusSeconds) / Double(tracked)
+    }
+
+    var selectedFocusScore: Int {
+        let stats = selectedStats
+        let tracked = stats.focusSeconds + stats.driftSeconds
+        guard tracked > 0 else { return 0 }
+        let ratioScore = selectedFocusRatio * 75.0
+        let streakBonus = min(25.0, (Double(stats.bestStreakSeconds) / 3600.0) * 25.0)
+        let escapePenalty = min(25.0, Double(stats.escapes) * (selectedRange == .last7Days ? 0.8 : 3.0))
         let raw = ratioScore + streakBonus - escapePenalty
         return max(0, min(100, Int(raw.rounded())))
     }
 
-    var focusScoreLabel: String {
-        let tracked = focusSecondsToday + driftSecondsToday
+    var selectedFocusScoreLabel: String {
+        let stats = selectedStats
+        let tracked = stats.focusSeconds + stats.driftSeconds
         guard tracked > 0 else { return "Warming Up" }
-        switch focusScore {
+        switch selectedFocusScore {
         case 80...100: return "Locked In"
         case 55...79: return "Solid Rhythm"
         case 30...54: return "Fragmented"
@@ -155,19 +202,32 @@ final class WorkspaceMonitor: ObservableObject {
         }
     }
 
-    var expectedTwinFocusSecondsSoFar: Int {
-        let nowHour = hourFraction(from: Date())
-        let seconds = expectedTwinFocusHours(atHour: nowHour) * 3600.0
-        return Int(seconds.rounded())
+    var selectedTargetHours: Double {
+        selectedRange == .last7Days
+            ? activeBlueprint.totalFocusHours * 7.0
+            : activeBlueprint.totalFocusHours
     }
 
     var twinDeltaMinutes: Int {
-        (focusSecondsToday - expectedTwinFocusSecondsSoFar) / 60
+        let actualFocus = selectedStats.focusSeconds
+        let expectedHours: Double
+        switch selectedRange {
+        case .today:
+            expectedHours = expectedTwinFocusHours(atHour: hourFraction(from: Date()))
+        case .yesterday:
+            expectedHours = activeBlueprint.totalFocusHours
+        case .last7Days:
+            expectedHours = activeBlueprint.totalFocusHours * 6.0 + expectedTwinFocusHours(atHour: hourFraction(from: Date()))
+        }
+        return (actualFocus - Int((expectedHours * 3600.0).rounded())) / 60
     }
 
     var cumulativeSeries: [CumulativePoint] {
         var points: [CumulativePoint] = []
-        let nowHour = max(6.0, min(24.0, hourFraction(from: Date())))
+        let isToday = (selectedRange == .today)
+        let is7Days = (selectedRange == .last7Days)
+        let dayDivisor = is7Days ? 7.0 : 1.0
+        let sampleEnd = isToday ? max(6.5, min(24.0, hourFraction(from: Date()))) : 24.0
 
         // Reference Twin cumulative curve (06:00 -> 24:00)
         for step in stride(from: 6.0, through: 24.0, by: 0.5) {
@@ -180,25 +240,19 @@ final class WorkspaceMonitor: ObservableObject {
             )
         }
 
-        // Actual live cumulative curve (06:00 -> now)
-        let chronological = eventsToday.sorted { $0.timestamp < $1.timestamp }
+        // Actual cumulative focus curve (for 7 Days, normalized as daily average per hour slot)
+        let chronological = selectedEvents.sorted { $0.timestamp < $1.timestamp }
         var runningFocusHours = 0.0
-        var eventIndex = 0
-        let sampleEnd = max(6.5, nowHour)
 
         for step in stride(from: 6.0, through: sampleEnd, by: 0.5) {
-            while eventIndex < chronological.count {
-                let ev = chronological[eventIndex]
+            var bucketFocus = 0.0
+            for ev in chronological where ev.category == .deepFocus {
                 let evHour = hourFraction(from: ev.timestamp)
                 if evHour <= step {
-                    if ev.category == .deepFocus {
-                        runningFocusHours += Double(ev.durationSeconds) / 3600.0
-                    }
-                    eventIndex += 1
-                } else {
-                    break
+                    bucketFocus += Double(ev.durationSeconds) / 3600.0
                 }
             }
+            runningFocusHours = bucketFocus / dayDivisor
             points.append(
                 CumulativePoint(
                     series: "Your Focus",
@@ -208,13 +262,12 @@ final class WorkspaceMonitor: ObservableObject {
             )
         }
 
-        // Include exact current focus total at nowHour
-        if nowHour > 6.0 {
+        if isToday && sampleEnd > 6.0 {
             points.append(
                 CumulativePoint(
                     series: "Your Focus",
-                    hour: nowHour,
-                    cumulativeHours: Double(focusSecondsToday) / 3600.0
+                    hour: sampleEnd,
+                    cumulativeHours: Double(selectedStats.focusSeconds) / 3600.0
                 )
             )
         }
@@ -226,7 +279,7 @@ final class WorkspaceMonitor: ObservableObject {
         var buckets = (6...23).map { HourlyAttentionBucket(hour: $0, focusMinutes: 0, neutralMinutes: 0, driftMinutes: 0) }
         let calendar = Calendar.current
 
-        for event in eventsToday {
+        for event in selectedEvents {
             let hour = calendar.component(.hour, from: event.timestamp)
             guard hour >= 6 && hour <= 23 else { continue }
             let idx = hour - 6
@@ -247,7 +300,7 @@ final class WorkspaceMonitor: ObservableObject {
     var topTargets: [AttentionTargetSummary] {
         var grouped: [String: (displayName: String, detail: String, seconds: Int, category: AttentionCategory)] = [:]
 
-        for event in eventsToday {
+        for event in selectedEvents {
             let key = overrideKey(appName: event.appName, domain: event.domainOrTitle)
             let displayName = event.domainOrTitle.isEmpty ? event.appName : event.domainOrTitle
             let detail = event.domainOrTitle.isEmpty ? "App" : event.appName
@@ -311,7 +364,7 @@ final class WorkspaceMonitor: ObservableObject {
         self.storageURL = folder.appendingPathComponent("events.json")
         #endif
 
-        loadTodayEvents()
+        loadEvents()
         start()
     }
 
@@ -354,6 +407,8 @@ final class WorkspaceMonitor: ObservableObject {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        isIdle = false
+        idleSeconds = 0
         timer?.invalidate()
         timer = nil
 
@@ -378,9 +433,8 @@ final class WorkspaceMonitor: ObservableObject {
         customOverrides[normalizedKey] = category.rawValue
         UserDefaults.standard.set(customOverrides, forKey: overridesDefaultsKey)
 
-        // Re-classify existing events today immediately
         var previousCategory: AttentionCategory = .neutralUtility
-        for event in eventsToday.sorted(by: { $0.timestamp < $1.timestamp }) {
+        for event in allEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
             let newCategory = classify(appName: event.appName, domain: event.domainOrTitle)
             event.category = newCategory
             event.isEscapeFromFocus = (previousCategory == .deepFocus && newCategory == .drift)
@@ -392,7 +446,7 @@ final class WorkspaceMonitor: ObservableObject {
             lastObservedCategory = current.category
         }
 
-        recalculateTotals()
+        refreshTodayTotals()
         persistEvents()
         objectWillChange.send()
     }
@@ -413,16 +467,33 @@ final class WorkspaceMonitor: ObservableObject {
         return ignoredAppNames.contains(appName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// Returns seconds since last keyboard, mouse, or trackpad input across the session.
+    static func systemIdleSeconds() -> TimeInterval {
+        guard let anyEvent = CGEventType(rawValue: ~0) else {
+            return 0
+        }
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyEvent)
+    }
+
     private func tick() {
         let now = Date()
         let delta = max(1, Int(now.timeIntervalSince(lastTickDate).rounded()))
         lastTickDate = now
 
+        // Pause Focus/Drift accumulation when user is idle/AFK >= 2 minutes
+        let idle = Self.systemIdleSeconds()
+        idleSeconds = Int(idle.rounded())
+        if idle >= idleThresholdSeconds {
+            isIdle = true
+            return
+        } else if isIdle {
+            isIdle = false
+        }
+
         if let frontmost = NSWorkspace.shared.frontmostApplication {
             let bundleID = frontmost.bundleIdentifier ?? "unknown.bundle"
             let appName = frontmost.localizedName ?? bundleID
 
-            // Exclude DayAutopsy itself from telemetry logs
             if isSelfApp(bundleIdentifier: bundleID, appName: appName) {
                 return
             }
@@ -441,7 +512,7 @@ final class WorkspaceMonitor: ObservableObject {
             }
         }
 
-        recalculateTotals()
+        refreshTodayTotals()
 
         ticksSinceSave += 1
         if ticksSinceSave >= 10 {
@@ -454,7 +525,6 @@ final class WorkspaceMonitor: ObservableObject {
         let bundleID = app.bundleIdentifier ?? "unknown.bundle"
         let appName = app.localizedName ?? bundleID
 
-        // Exclude DayAutopsy itself from context switches
         if isSelfApp(bundleIdentifier: bundleID, appName: appName) {
             return
         }
@@ -492,19 +562,18 @@ final class WorkspaceMonitor: ObservableObject {
         currentCategory = category
         lastObservedCategory = category
 
-        eventsToday.insert(event, at: 0)
+        allEvents.insert(event, at: 0)
         #if ENABLE_SWIFTDATA
         modelContext?.insert(event)
         #endif
         persistEvents()
-        recalculateTotals()
+        refreshTodayTotals()
     }
 
     func classify(appName: String, domain: String) -> AttentionCategory {
         let normalizedApp = appName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedDomain = domain.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // User one-click overrides take highest priority
         if !normalizedDomain.isEmpty,
            let raw = customOverrides["domain:\(normalizedDomain)"],
            let override = AttentionCategory(rawValue: raw) {
@@ -559,25 +628,25 @@ final class WorkspaceMonitor: ObservableObject {
         return hour + minute + second
     }
 
-    private func loadTodayEvents() {
-        let startOfDay = Calendar.current.startOfDay(for: Date())
+    private func loadEvents() {
+        let retentionStart = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
 
         #if ENABLE_SWIFTDATA
         guard let modelContext else { return }
         let descriptor = FetchDescriptor<AttentionEvent>(
-            predicate: #Predicate { $0.timestamp >= startOfDay },
+            predicate: #Predicate { $0.timestamp >= retentionStart },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
 
         if let fetched = try? modelContext.fetch(descriptor) {
-            eventsToday = fetched.filter { !isSelfApp(bundleIdentifier: $0.bundleIdentifier, appName: $0.appName) }
-            if let mostRecent = eventsToday.first {
+            allEvents = fetched.filter { !isSelfApp(bundleIdentifier: $0.bundleIdentifier, appName: $0.appName) }
+            if let mostRecent = allEvents.first {
                 lastObservedCategory = mostRecent.category
                 currentAppName = mostRecent.appName
                 currentDomain = mostRecent.domainOrTitle
                 currentCategory = mostRecent.category
             }
-            recalculateTotals()
+            refreshTodayTotals()
         }
         #else
         guard let data = try? Data(contentsOf: storageURL) else {
@@ -589,22 +658,34 @@ final class WorkspaceMonitor: ObservableObject {
             return
         }
 
-        let today = decoded
-            .filter { $0.timestamp >= startOfDay && !isSelfApp(bundleIdentifier: $0.bundleIdentifier, appName: $0.appName) }
+        allEvents = decoded
+            .filter { $0.timestamp >= retentionStart && !isSelfApp(bundleIdentifier: $0.bundleIdentifier, appName: $0.appName) }
             .sorted { $0.timestamp > $1.timestamp }
 
-        eventsToday = today
-        if let mostRecent = today.first {
+        if let mostRecent = allEvents.first {
             lastObservedCategory = mostRecent.category
             currentAppName = mostRecent.appName
             currentDomain = mostRecent.domainOrTitle
             currentCategory = mostRecent.category
         }
-        recalculateTotals()
+        refreshTodayTotals()
         #endif
     }
 
-    private func recalculateTotals() {
+    private func refreshTodayTotals() {
+        let startOfDay = Calendar.current.startOfDay(for: Date())
+        let today = allEvents.filter { $0.timestamp >= startOfDay }
+        eventsToday = today
+
+        let stats = Self.computeStats(for: today)
+        focusSecondsToday = stats.focusSeconds
+        driftSecondsToday = stats.driftSeconds
+        neutralSecondsToday = stats.neutralSeconds
+        escapeCountToday = stats.escapes
+        longestFocusStreakSeconds = stats.bestStreakSeconds
+    }
+
+    private static func computeStats(for events: [AttentionEvent]) -> (focusSeconds: Int, driftSeconds: Int, neutralSeconds: Int, escapes: Int, bestStreakSeconds: Int) {
         var focus = 0
         var drift = 0
         var neutral = 0
@@ -612,7 +693,7 @@ final class WorkspaceMonitor: ObservableObject {
         var currentStreak = 0
         var bestStreak = 0
 
-        for event in eventsToday.sorted(by: { $0.timestamp < $1.timestamp }) {
+        for event in events.sorted(by: { $0.timestamp < $1.timestamp }) {
             switch event.category {
             case .deepFocus:
                 focus += event.durationSeconds
@@ -634,11 +715,7 @@ final class WorkspaceMonitor: ObservableObject {
             }
         }
 
-        focusSecondsToday = focus
-        driftSecondsToday = drift
-        neutralSecondsToday = neutral
-        escapeCountToday = escapes
-        longestFocusStreakSeconds = bestStreak
+        return (focus, drift, neutral, escapes, bestStreak)
     }
 
     private func persistEvents() {
@@ -647,7 +724,7 @@ final class WorkspaceMonitor: ObservableObject {
         #else
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        if let data = try? encoder.encode(eventsToday) {
+        if let data = try? encoder.encode(allEvents) {
             try? data.write(to: storageURL, options: .atomic)
         }
         #endif
