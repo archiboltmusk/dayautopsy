@@ -5,34 +5,44 @@ struct DualTrackDNAStripView: View {
     let blueprint: ReferenceBlueprint
     let events: [AttentionEvent]
     var isPro: Bool = true
+    var mirrorMode: Bool = false
     var onUnlockPro: (() -> Void)? = nil
 
     private let startHour: Double = 6.0
     private let endHour: Double = 24.0
     private let tickHours: [Int] = [6, 9, 12, 15, 18, 21, 24]
 
+    private var driftColor: Color {
+        mirrorMode ? Color(red: 0.48, green: 0.54, blue: 0.68) : .red
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Dual-Track DNA Strip")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reality Mirror Timeline")
+                        .font(.headline)
+                    Text("06:00–24:00 · Ideal blueprint vs. live execution")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 legend
             }
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 trackRow(label: "Reference Twin") { width in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.primary.opacity(0.07))
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
 
                         ForEach(blueprint.blocks) { block in
                             let x = xPosition(forHour: block.startHour, width: width)
                             let blockWidth = max(2, xPosition(forHour: block.endHour, width: width) - x)
 
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(color(for: block.category).gradient.opacity(block.category == .deepFocus ? 0.9 : 0.45))
-                                .frame(width: max(2, blockWidth - 1.5), height: 28)
+                                .fill(color(for: block.category).gradient.opacity(block.category == .deepFocus ? 0.9 : 0.4))
+                                .frame(width: max(2, blockWidth - 2), height: 30)
                                 .offset(x: x)
                                 .help("\(block.title) (\(block.timeRangeFormatted)) — \(block.note)")
                         }
@@ -55,14 +65,14 @@ struct DualTrackDNAStripView: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                         }
                     }
-                    .frame(height: 28)
+                    .frame(height: 30)
                     .clipped()
                 }
 
                 trackRow(label: "Your Live Telemetry") { width in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.primary.opacity(0.07))
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
 
                         ForEach(events, id: \.id) { event in
                             let start = hourFraction(from: event.timestamp)
@@ -74,9 +84,9 @@ struct DualTrackDNAStripView: View {
                                 let x = xPosition(forHour: clampedStart, width: width)
                                 let segWidth = max(2, xPosition(forHour: clampedEnd, width: width) - x)
 
-                                Rectangle()
+                                RoundedRectangle(cornerRadius: 2, style: .continuous)
                                     .fill(color(for: event.category).gradient)
-                                    .frame(width: segWidth, height: 28)
+                                    .frame(width: segWidth, height: 30)
                                     .offset(x: x)
                                     .help("\(event.appName)\(event.domainOrTitle.isEmpty ? "" : " (\(event.domainOrTitle))") — \(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))")
                             }
@@ -84,19 +94,19 @@ struct DualTrackDNAStripView: View {
 
                         nowMarker(width: width)
                     }
-                    .frame(height: 28)
+                    .frame(height: 30)
                     .clipped()
                 }
 
                 hourAxis
             }
         }
-        .padding(16)
+        .padding(18)
         .liquidGlassCard(cornerRadius: 20)
     }
 
     private func trackRow<Content: View>(label: String, @ViewBuilder content: @escaping (CGFloat) -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(label)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -104,7 +114,7 @@ struct DualTrackDNAStripView: View {
             GeometryReader { geo in
                 content(geo.size.width)
             }
-            .frame(height: 28)
+            .frame(height: 30)
         }
     }
 
@@ -132,9 +142,9 @@ struct DualTrackDNAStripView: View {
         let nowHour = hourFraction(from: Date())
         if nowHour >= startHour && nowHour <= endHour {
             Rectangle()
-                .fill(Color.primary.opacity(0.9))
-                .frame(width: 2, height: 30)
-                .shadow(color: .white.opacity(0.5), radius: 3)
+                .fill(Color.primary.opacity(0.95))
+                .frame(width: 2, height: 32)
+                .shadow(color: .white.opacity(0.6), radius: 3)
                 .offset(x: xPosition(forHour: nowHour, width: width))
         }
     }
@@ -143,7 +153,7 @@ struct DualTrackDNAStripView: View {
         HStack(spacing: 12) {
             legendItem(color: .green, label: "Deep Focus")
             legendItem(color: .gray.opacity(0.55), label: "Neutral")
-            legendItem(color: .red, label: "Drift")
+            legendItem(color: driftColor, label: mirrorMode ? "Off-Track" : "Drift")
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
@@ -177,9 +187,9 @@ struct DualTrackDNAStripView: View {
         case .deepFocus:
             return .green
         case .neutralUtility:
-            return .gray.opacity(0.5)
+            return .gray.opacity(0.48)
         case .drift:
-            return .red
+            return driftColor
         }
     }
 }

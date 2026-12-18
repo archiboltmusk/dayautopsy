@@ -11,17 +11,26 @@ struct DayAutopsyApp: App {
         Window("DayAutopsy — Reality Mirror", id: "reality-mirror") {
             MirrorDashboardView(monitor: monitor, licenseManager: licenseManager)
         }
-        .defaultSize(width: 1040, height: 760)
+        .defaultSize(width: 1100, height: 760)
+        .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(monitor.statusColor)
-                        .frame(width: 9, height: 9)
+                HStack(spacing: 10) {
+                    MacAppIconView(
+                        bundleIdentifier: monitor.currentBundleID,
+                        appName: monitor.currentAppName,
+                        size: 32
+                    )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(monitor.currentAppName)
-                            .font(.subheadline.weight(.semibold))
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(monitor.statusColor)
+                                .frame(width: 7, height: 7)
+                            Text(monitor.currentAppName)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                        }
                         if !monitor.currentDomain.isEmpty {
                             Text(monitor.currentDomain)
                                 .font(.caption)
@@ -89,7 +98,7 @@ struct DayAutopsyApp: App {
                 }
             }
             .padding(14)
-            .frame(width: 288)
+            .frame(width: 296)
         } label: {
             Text(monitor.statusBadge)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))

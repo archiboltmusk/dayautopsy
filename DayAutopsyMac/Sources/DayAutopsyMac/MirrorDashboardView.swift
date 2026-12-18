@@ -22,125 +22,43 @@ struct MirrorDashboardView: View {
         ZStack {
             LiquidGlassBackdrop()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
+            HStack(spacing: 0) {
+                sidebar
+                    .frame(width: 224)
 
-                    // Soft Drift Intervention Banner (after 10m continuous drift)
-                    if monitor.showDriftBanner {
-                        driftInterventionBanner
-                    }
+                Divider().opacity(0.35)
 
-                    // History range switcher + status pills
-                    HStack(spacing: 12) {
-                        Picker("Range", selection: $monitor.selectedRange) {
-                            ForEach(HistoryRange.allCases) { range in
-                                Text(range.rawValue).tag(range)
+                VStack(spacing: 0) {
+                    topBar
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 14)
+
+                    Divider().opacity(0.28)
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if monitor.showDriftBanner {
+                                driftInterventionBanner
+                            }
+
+                            switch monitor.selectedTab {
+                            case .today:
+                                todayView
+                            case .timeline:
+                                timelineView
+                            case .insights:
+                                insightsView
+                            case .inbox:
+                                inboxAndRulesView
                             }
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 240)
-
-                        if monitor.isIdle {
-                            Label("Paused · AFK (\(WorkspaceMonitor.formatCompactDuration(monitor.idleSeconds)))", systemImage: "moon.zzz.fill")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.orange)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .liquidGlassCapsule(tint: .orange)
-                        }
-
-                        if !uncategorized.isEmpty {
-                            Label("\(uncategorized.count) untagged", systemImage: "tray.full.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.cyan)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .liquidGlassCapsule(tint: .cyan)
-                        }
-
-                        Spacer()
-
-                        Text("\(displayedEvents.count) switches in \(monitor.selectedRange.rawValue)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    // Rize-style Uncategorized Inbox
-                    if !uncategorized.isEmpty {
-                        uncategorizedInboxCard
-                    }
-
-                    // Hero row: Focus Score Ring + 3 Vital Metrics
-                    LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(minimum: 230), spacing: 12),
-                            GridItem(.flexible(minimum: 150), spacing: 12),
-                            GridItem(.flexible(minimum: 150), spacing: 12),
-                            GridItem(.flexible(minimum: 150), spacing: 12)
-                        ],
-                        spacing: 12
-                    ) {
-                        FocusScoreRingCard(
-                            score: monitor.selectedFocusScore,
-                            label: monitor.selectedFocusScoreLabel,
-                            longestStreakSeconds: stats.bestStreakSeconds
-                        )
-
-                        metricCard(
-                            title: "Deep Focus",
-                            value: WorkspaceMonitor.formatDetailedDuration(stats.focusSeconds),
-                            subtitle: String(format: "Target: %.1fh", monitor.selectedTargetHours),
-                            tint: .green
-                        )
-                        metricCard(
-                            title: monitor.driftTitle,
-                            value: WorkspaceMonitor.formatDetailedDuration(stats.driftSeconds),
-                            subtitle: monitor.mirrorModeEnabled ? "Unplanned detours" : "High-novelty escapes",
-                            tint: monitor.driftColor
-                        )
-                        metricCard(
-                            title: monitor.escapeTitle,
-                            value: "\(stats.escapes)",
-                            subtitle: "Focus → Drift switches",
-                            tint: .orange
-                        )
-                    }
-
-                    // Native Swift Charts Row
-                    HStack(alignment: .top, spacing: 12) {
-                        GhostPacerChartView(
-                            series: monitor.cumulativeSeries,
-                            deltaMinutes: monitor.twinDeltaMinutes,
-                            isPro: licenseManager.isPro,
-                            onUnlockPro: { licenseManager.showLicenseSheet = true }
-                        )
-                        HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown)
-                    }
-
-                    DualTrackDNAStripView(
-                        blueprint: monitor.activeBlueprint,
-                        events: monitor.selectedEvents,
-                        isPro: licenseManager.isPro,
-                        onUnlockPro: { licenseManager.showLicenseSheet = true }
-                    )
-
-                    // Top Apps Ranked Chart + Recent Switches side-by-side
-                    HStack(alignment: .top, spacing: 12) {
-                        TopTargetsChartView(targets: monitor.topTargets) { key, category in
-                            monitor.setCategory(category, forKey: key)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        recentSwitchesSection
-                            .frame(maxWidth: .infinity)
+                        .padding(24)
                     }
                 }
-                .padding(22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 960, minHeight: 720)
+        .frame(minWidth: 1000, minHeight: 720)
         .onAppear {
             if !hasCompletedOnboarding {
                 licenseManager.showOnboardingSheet = true
@@ -157,32 +75,173 @@ struct MirrorDashboardView: View {
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("DayAutopsy — Reality Mirror")
-                    .font(.title2.weight(.semibold))
-                Text("\(monitor.activeBlueprint.name) • \(monitor.activeBlueprint.subtitle)")
-                    .font(.subheadline)
+    // MARK: - Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            // Brand header
+            HStack(spacing: 10) {
+                BrandMarkView(size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("DayAutopsy")
+                        .font(.system(size: 15, weight: .bold))
+                    Text(licenseManager.isPro ? licenseManager.tier.rawValue : "Free Edition")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(licenseManager.isPro ? .green : .secondary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 18)
+
+            // Navigation tabs
+            VStack(spacing: 4) {
+                ForEach(DashboardTab.allCases) { tab in
+                    sidebarRow(tab)
+                }
+            }
+            .padding(.horizontal, 10)
+
+            Spacer()
+
+            // Quick utility controls
+            VStack(spacing: 8) {
+                Button {
+                    monitor.mirrorModeEnabled.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: monitor.mirrorModeEnabled ? "circle.lefthalf.filled" : "flame.fill")
+                            .font(.caption)
+                            .foregroundStyle(monitor.mirrorModeEnabled ? .teal : .orange)
+                        Text(monitor.mirrorModeEnabled ? "Mirror Mode On" : "Standard Mode")
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                )
+
+                Button {
+                    licenseManager.showLicenseSheet = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: licenseManager.isPro ? "checkmark.seal.fill" : "sparkles")
+                            .font(.caption)
+                            .foregroundStyle(licenseManager.isPro ? .green : .blue)
+                        Text(licenseManager.isPro ? "Manage License" : "Upgrade to Pro")
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill((licenseManager.isPro ? Color.green : Color.blue).opacity(0.11))
+                )
+            }
+            .padding(.horizontal, 12)
+
+            // Pinned Live Session card with real macOS app icon
+            HStack(spacing: 10) {
+                MacAppIconView(bundleIdentifier: monitor.currentBundleID, appName: monitor.currentAppName, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(monitor.statusColor)
+                            .frame(width: 6, height: 6)
+                        Text(monitor.isIdle ? "AFK · Paused" : monitor.currentAppName)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    Text(monitor.currentDomain.isEmpty ? (monitor.isRunning ? "Tracking live" : "Paused") : monitor.currentDomain)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .liquidGlassCard(cornerRadius: 14, tint: monitor.statusColor)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 14)
+        }
+        .background(Color.black.opacity(0.18))
+    }
+
+    private func sidebarRow(_ tab: DashboardTab) -> some View {
+        let isSelected = (monitor.selectedTab == tab)
+        return Button {
+            monitor.selectedTab = tab
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .frame(width: 18)
+
+                Text(tab.rawValue)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+
+                Spacer()
+
+                if tab == .inbox && !uncategorized.isEmpty {
+                    Text("\(uncategorized.count)")
+                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.cyan.opacity(0.85)))
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.11))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
+                        )
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Minimal Top Bar
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(monitor.selectedTab.rawValue)
+                    .font(.title2.weight(.bold))
+                Text("\(monitor.activeBlueprint.name) • \(displayedEvents.count) switches")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            // Mirror Mode toggle (calm non-judgmental palette)
-            Button {
-                monitor.mirrorModeEnabled.toggle()
-            } label: {
-                Label(
-                    monitor.mirrorModeEnabled ? "Mirror" : "Standard",
-                    systemImage: monitor.mirrorModeEnabled ? "circle.lefthalf.filled" : "flame"
-                )
-                .font(.caption.weight(.semibold))
+            Picker("Range", selection: $monitor.selectedRange) {
+                ForEach(HistoryRange.allCases) { range in
+                    Text(range.rawValue).tag(range)
+                }
             }
-            .liquidGlassButton()
-            .help("Toggle calm non-judgmental Mirror Mode palette")
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 220)
 
-            // Export Receipt PNG menu (Standard + Anonymous for YPT/Telegram)
             Menu {
                 Button {
                     AutopsyReceiptExporter.exportPNG(monitor: monitor, hideAppNames: false)
@@ -195,34 +254,10 @@ struct MirrorDashboardView: View {
                     Label("Export Anonymous PNG (Hide Apps)", systemImage: "eye.slash")
                 }
             } label: {
-                Label("Export Receipt", systemImage: "square.and.arrow.up")
+                Label("Export", systemImage: "square.and.arrow.up")
                     .font(.caption.weight(.semibold))
             }
             .liquidGlassButton()
-
-            Button {
-                licenseManager.showLicenseSheet = true
-            } label: {
-                Label(
-                    licenseManager.isPro ? licenseManager.tier.rawValue : "Upgrade to Pro",
-                    systemImage: licenseManager.isPro ? "checkmark.seal.fill" : "lock.open"
-                )
-                .font(.caption.weight(.semibold))
-            }
-            .liquidGlassButton()
-            .tint(licenseManager.isPro ? .green : .blue)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(monitor.statusColor)
-                    .frame(width: 8, height: 8)
-                Text(monitor.isIdle ? "AFK (paused)" : (monitor.currentDomain.isEmpty ? monitor.currentAppName : "\(monitor.currentAppName) · \(monitor.currentDomain)"))
-                    .font(.caption.weight(.medium))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .liquidGlassCapsule(tint: monitor.statusColor)
 
             Button(monitor.isRunning ? "Pause" : "Resume") {
                 monitor.toggleMonitoring()
@@ -230,6 +265,376 @@ struct MirrorDashboardView: View {
             .liquidGlassButton(prominent: true)
             .tint(monitor.isRunning ? .secondary : .green)
         }
+    }
+
+    // MARK: - Today Tab
+
+    private var todayView: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            // Asymmetric hero: Focus Score ring left + 3 quiet vital rows right
+            HStack(alignment: .top, spacing: 14) {
+                FocusScoreRingCard(
+                    score: monitor.selectedFocusScore,
+                    label: monitor.selectedFocusScoreLabel,
+                    longestStreakSeconds: stats.bestStreakSeconds
+                )
+                .frame(maxWidth: 310)
+
+                VStack(spacing: 10) {
+                    quietStatRow(
+                        icon: "bolt.fill",
+                        title: "Deep Focus",
+                        value: WorkspaceMonitor.formatDetailedDuration(stats.focusSeconds),
+                        detail: String(format: "Target %.1fh", monitor.selectedTargetHours),
+                        tint: .green
+                    )
+                    quietStatRow(
+                        icon: monitor.mirrorModeEnabled ? "water.waves" : "exclamationmark.triangle.fill",
+                        title: monitor.driftTitle,
+                        value: WorkspaceMonitor.formatDetailedDuration(stats.driftSeconds),
+                        detail: monitor.mirrorModeEnabled ? "Unplanned detours" : "High-novelty escapes",
+                        tint: monitor.driftColor
+                    )
+                    quietStatRow(
+                        icon: "arrow.up.right",
+                        title: monitor.escapeTitle,
+                        value: "\(stats.escapes)",
+                        detail: "Focus → Drift switches",
+                        tint: .orange
+                    )
+                }
+                .frame(maxWidth: .infinity)
+            }
+
+            DualTrackDNAStripView(
+                blueprint: monitor.activeBlueprint,
+                events: monitor.selectedEvents,
+                isPro: licenseManager.isPro,
+                mirrorMode: monitor.mirrorModeEnabled,
+                onUnlockPro: { licenseManager.showLicenseSheet = true }
+            )
+
+            // Compact Top Apps preview with real macOS icons
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Top Sessions")
+                        .font(.headline)
+                    Spacer()
+                    Button("View full timeline →") {
+                        monitor.selectedTab = .timeline
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                }
+
+                if displayedEvents.isEmpty {
+                    emptyStateView(
+                        icon: "sparkles",
+                        title: "Quiet slate for \(monitor.selectedRange.rawValue)",
+                        subtitle: "Keep studying in Anki, Marrow, Preview, or your browser — switches appear here automatically."
+                    )
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                        ForEach(monitor.topTargets.prefix(3)) { target in
+                            let match = monitor.selectedEvents.first {
+                                monitor.overrideKey(appName: $0.appName, domain: $0.domainOrTitle) == target.key
+                            }
+                            HStack(spacing: 10) {
+                                MacAppIconView(
+                                    bundleIdentifier: match?.bundleIdentifier ?? "",
+                                    appName: match?.appName ?? target.detail,
+                                    size: 28
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(target.displayName)
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                    Text(WorkspaceMonitor.formatDetailedDuration(target.totalSeconds))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(categoryColor(target.category))
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(Color.primary.opacity(0.045))
+                            )
+                        }
+                    }
+                }
+            }
+            .padding(18)
+            .liquidGlassCard(cornerRadius: 20)
+        }
+    }
+
+    // MARK: - Timeline Tab (Rize-inspired vertical timeline)
+
+    private var timelineView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Vertical Activity Log")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    monitor.sortChronological.toggle()
+                } label: {
+                    Label(
+                        monitor.sortChronological ? "Oldest first" : "Latest first",
+                        systemImage: monitor.sortChronological ? "arrow.up" : "arrow.down"
+                    )
+                    .font(.caption.weight(.semibold))
+                }
+                .liquidGlassButton()
+            }
+
+            if displayedEvents.isEmpty {
+                emptyStateView(
+                    icon: "clock",
+                    title: "No events logged for \(monitor.selectedRange.rawValue)",
+                    subtitle: "Switch between apps or browser tabs to populate your vertical timeline."
+                )
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(displayedEvents.prefix(40), id: \.id) { event in
+                        let key = monitor.overrideKey(appName: event.appName, domain: event.domainOrTitle)
+                        let accent = categoryColor(event.category)
+
+                        HStack(spacing: 12) {
+                            Text(event.timestamp, format: monitor.selectedRange == .last7Days ? .dateTime.weekday(.abbreviated).hour().minute() : .dateTime.hour().minute())
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: monitor.selectedRange == .last7Days ? 76 : 46, alignment: .leading)
+
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(accent)
+                                .frame(width: 3, height: 28)
+
+                            MacAppIconView(bundleIdentifier: event.bundleIdentifier, appName: event.appName, size: 24)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(event.domainOrTitle.isEmpty ? event.appName : event.domainOrTitle)
+                                    .font(.callout.weight(.medium))
+                                    .lineLimit(1)
+                                Text(event.domainOrTitle.isEmpty ? "Native App" : event.appName)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            if event.isEscapeFromFocus {
+                                Label("Escape", systemImage: "arrow.up.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(monitor.driftColor)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .liquidGlassCapsule(tint: monitor.driftColor)
+                            }
+
+                            Text(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 58, alignment: .trailing)
+
+                            HStack(spacing: 3) {
+                                quickTagButton("F", active: event.category == .deepFocus, tint: .green) {
+                                    monitor.setCategory(.deepFocus, forKey: key)
+                                }
+                                quickTagButton("N", active: event.category == .neutralUtility, tint: .gray) {
+                                    monitor.setCategory(.neutralUtility, forKey: key)
+                                }
+                                quickTagButton("D", active: event.category == .drift, tint: monitor.driftColor) {
+                                    monitor.setCategory(.drift, forKey: key)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.primary.opacity(0.04))
+                        )
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .liquidGlassCard(cornerRadius: 20)
+    }
+
+    // MARK: - Insights Tab
+
+    private var insightsView: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            GhostPacerChartView(
+                series: monitor.cumulativeSeries,
+                deltaMinutes: monitor.twinDeltaMinutes,
+                isPro: licenseManager.isPro,
+                onUnlockPro: { licenseManager.showLicenseSheet = true }
+            )
+
+            HStack(alignment: .top, spacing: 14) {
+                HourlyStackedBarChartView(buckets: monitor.hourlyBreakdown)
+                    .frame(maxWidth: .infinity)
+
+                TopTargetsChartView(targets: monitor.topTargets) { key, category in
+                    monitor.setCategory(category, forKey: key)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    // MARK: - Inbox & Rules Tab
+
+    private var inboxAndRulesView: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Uncategorized Inbox
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("Uncategorized Inbox", systemImage: "tray.full")
+                        .font(.headline)
+                    Spacer()
+                    Text("Tag once — applies across your entire history")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if uncategorized.isEmpty {
+                    emptyStateView(
+                        icon: "checkmark.circle.fill",
+                        title: "Inbox zero",
+                        subtitle: "Every active app and website in this window is already categorized."
+                    )
+                } else {
+                    ForEach(uncategorized) { target in
+                        let match = monitor.selectedEvents.first {
+                            monitor.overrideKey(appName: $0.appName, domain: $0.domainOrTitle) == target.key
+                        }
+                        HStack(spacing: 12) {
+                            MacAppIconView(
+                                bundleIdentifier: match?.bundleIdentifier ?? "",
+                                appName: match?.appName ?? target.detail,
+                                size: 24
+                            )
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(target.displayName)
+                                    .font(.callout.weight(.medium))
+                                Text(target.detail)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(WorkspaceMonitor.formatDetailedDuration(target.totalSeconds))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 4) {
+                                quickTagButton("F", active: false, tint: .green) {
+                                    monitor.setCategory(.deepFocus, forKey: target.key)
+                                }
+                                quickTagButton("N", active: false, tint: .gray) {
+                                    monitor.setCategory(.neutralUtility, forKey: target.key)
+                                }
+                                quickTagButton("D", active: false, tint: monitor.driftColor) {
+                                    monitor.setCategory(.drift, forKey: target.key)
+                                }
+                            }
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.045)))
+                    }
+                }
+            }
+            .padding(18)
+            .liquidGlassCard(cornerRadius: 20)
+
+            // Custom rules
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Your Custom Rules")
+                        .font(.headline)
+                    Spacer()
+                    Text("\(monitor.customOverrides.count) rules")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if monitor.customOverrides.isEmpty {
+                    Text("No custom overrides yet. Tag any app or domain above to save a permanent rule.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                } else {
+                    ForEach(monitor.customOverrides.keys.sorted(), id: \.self) { key in
+                        let rawCat = monitor.customOverrides[key] ?? ""
+                        let cat = AttentionCategory(rawValue: rawCat) ?? .neutralUtility
+                        HStack(spacing: 10) {
+                            Circle().fill(categoryColor(cat)).frame(width: 7, height: 7)
+                            Text(key.replacingOccurrences(of: "domain:", with: "").replacingOccurrences(of: "app:", with: ""))
+                                .font(.callout.weight(.medium))
+                            Text(key.hasPrefix("domain:") ? "Domain" : "App")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(cat == .deepFocus ? "Focus" : (cat == .drift ? (monitor.mirrorModeEnabled ? "Off-Track" : "Drift") : "Neutral"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(categoryColor(cat))
+                            Button {
+                                monitor.removeOverride(forKey: key)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Reset rule to default")
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.035)))
+                    }
+                }
+            }
+            .padding(18)
+            .liquidGlassCard(cornerRadius: 20)
+        }
+    }
+
+    // MARK: - Components
+
+    private func quietStatRow(icon: String, title: String, value: String, detail: String, tint: Color) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(tint.opacity(0.14))
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+            .frame(width: 34, height: 34)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer()
+
+            Text(value)
+                .font(.title3.weight(.bold).monospacedDigit())
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxHeight: .infinity)
+        .liquidGlassCard(cornerRadius: 16)
     }
 
     private var driftInterventionBanner: some View {
@@ -259,153 +664,37 @@ struct MirrorDashboardView: View {
         .liquidGlassCard(cornerRadius: 16, tint: monitor.mirrorModeEnabled ? .teal : .orange)
     }
 
-    private var uncategorizedInboxCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Uncategorized Inbox", systemImage: "tray.full")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("Tag once — applies to history automatically")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            ForEach(uncategorized) { target in
-                HStack(spacing: 10) {
-                    Text(target.displayName)
-                        .font(.caption.weight(.medium))
-                        .lineLimit(1)
-                    Text(target.detail)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(WorkspaceMonitor.formatDetailedDuration(target.totalSeconds))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 4) {
-                        quickTagButton("F", tint: .green) {
-                            monitor.setCategory(.deepFocus, forKey: target.key)
-                        }
-                        quickTagButton("N", tint: .gray) {
-                            monitor.setCategory(.neutralUtility, forKey: target.key)
-                        }
-                        quickTagButton("D", tint: monitor.driftColor) {
-                            monitor.setCategory(.drift, forKey: target.key)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .liquidGlassCard(cornerRadius: 18, tint: .cyan)
-    }
-
-    private func quickTagButton(_ label: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func quickTagButton(_ label: String, active: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.caption2.weight(.bold))
+                .font(.system(size: 10, weight: .bold))
                 .frame(width: 22, height: 20)
+                .foregroundStyle(active ? .white : tint)
+                .background(
+                    Capsule().fill(active ? tint : tint.opacity(0.14))
+                )
         }
         .buttonStyle(.plain)
-        .foregroundStyle(tint)
-        .liquidGlassCapsule(tint: tint, interactive: true)
     }
 
-    private func metricCard(title: String, value: String, subtitle: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption.weight(.medium))
+    private func emptyStateView(icon: String, title: String, subtitle: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.title)
                 .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title2.weight(.bold).monospacedDigit())
-                .foregroundStyle(tint)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
             Text(subtitle)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 360)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .padding(16)
-        .liquidGlassCard(cornerRadius: 20, tint: tint)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 30)
     }
 
-    private var recentSwitchesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Recent Context Switches")
-                    .font(.headline)
-                Spacer()
-                Button {
-                    monitor.sortChronological.toggle()
-                } label: {
-                    Label(
-                        monitor.sortChronological ? "Oldest first" : "Latest first",
-                        systemImage: monitor.sortChronological ? "arrow.up" : "arrow.down"
-                    )
-                    .font(.caption2.weight(.semibold))
-                }
-                .liquidGlassButton()
-            }
-
-            if displayedEvents.isEmpty {
-                Text("No app switches recorded for \(monitor.selectedRange.rawValue).")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 24)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(displayedEvents.prefix(8)), id: \.id) { event in
-                        HStack(spacing: 10) {
-                            Text(event.timestamp, format: monitor.selectedRange == .last7Days ? .dateTime.weekday(.abbreviated).hour().minute() : .dateTime.hour().minute())
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: monitor.selectedRange == .last7Days ? 74 : 44, alignment: .leading)
-
-                            Circle()
-                                .fill(badgeColor(for: event.category))
-                                .frame(width: 7, height: 7)
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(event.appName)
-                                    .font(.caption.weight(.medium))
-                                    .lineLimit(1)
-                                if !event.domainOrTitle.isEmpty {
-                                    Text(event.domainOrTitle)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-
-                            Spacer()
-
-                            if event.isEscapeFromFocus {
-                                Text("↗")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(monitor.driftColor)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .liquidGlassCapsule(tint: monitor.driftColor)
-                            }
-
-                            Text(WorkspaceMonitor.formatDetailedDuration(event.durationSeconds))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 52, alignment: .trailing)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-
-                        Divider().opacity(0.45)
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .liquidGlassCard(cornerRadius: 20)
-    }
-
-    private func badgeColor(for category: AttentionCategory) -> Color {
+    private func categoryColor(_ category: AttentionCategory) -> Color {
         switch category {
         case .deepFocus: return .green
         case .neutralUtility: return .gray

@@ -8,6 +8,8 @@
     <string>DayAutopsy</string>
     <key>CFBundleExecutable</key>
     <string>DayAutopsyMac</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.dayautopsy.mac</string>
     <key>CFBundleInfoDictionaryVersion</key>

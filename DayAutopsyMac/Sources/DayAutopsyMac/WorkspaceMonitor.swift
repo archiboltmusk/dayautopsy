@@ -9,6 +9,24 @@ import SwiftUI
 import SwiftData
 #endif
 
+enum DashboardTab: String, CaseIterable, Identifiable {
+    case today = "Today"
+    case timeline = "Timeline"
+    case insights = "Insights"
+    case inbox = "Inbox & Rules"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .today: return "circle.circle"
+        case .timeline: return "list.bullet.below.rectangle"
+        case .insights: return "chart.xyaxis.line"
+        case .inbox: return "tray.full"
+        }
+    }
+}
+
 enum HistoryRange: String, CaseIterable, Identifiable {
     case today = "Today"
     case yesterday = "Yesterday"
@@ -51,6 +69,8 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var isRunning: Bool = false
     @Published var isIdle: Bool = false
     @Published var idleSeconds: Int = 0
+    @Published var selectedTab: DashboardTab = .today
+    @Published var currentBundleID: String = ""
     @Published var currentAppName: String = "—"
     @Published var currentDomain: String = ""
     @Published var currentTitle: String = ""
@@ -554,7 +574,17 @@ final class WorkspaceMonitor: ObservableObject {
         let normalizedKey = key.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         customOverrides[normalizedKey] = category.rawValue
         UserDefaults.standard.set(customOverrides, forKey: overridesDefaultsKey)
+        reclassifyAllEvents()
+    }
 
+    func removeOverride(forKey key: String) {
+        let normalizedKey = key.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        customOverrides.removeValue(forKey: normalizedKey)
+        UserDefaults.standard.set(customOverrides, forKey: overridesDefaultsKey)
+        reclassifyAllEvents()
+    }
+
+    private func reclassifyAllEvents() {
         var previousCategory: AttentionCategory = .neutralUtility
         for event in allEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
             let newCategory = classify(appName: event.appName, domain: event.domainOrTitle, title: "")
@@ -742,6 +772,7 @@ final class WorkspaceMonitor: ObservableObject {
         )
 
         currentEvent = event
+        currentBundleID = bundleIdentifier
         currentAppName = appName
         currentDomain = label
         currentTitle = title
