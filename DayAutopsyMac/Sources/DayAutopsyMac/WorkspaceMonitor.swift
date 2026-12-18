@@ -121,6 +121,8 @@ final class WorkspaceMonitor: ObservableObject {
     @Published var ifThenAnchor: String = ""
     @Published var acousticCuesEnabled: Bool = true
     @Published var sleepDebtGateEnabled: Bool = false
+    @Published var coachingNotificationsEnabled: Bool = false
+    @Published var coachingCadence: CoachingCadence = .coach
 
     // Indian medical prep state (100% local UserDefaults)
     @Published private(set) var subjectLastTouched: [String: Date] = [:]
@@ -247,6 +249,8 @@ final class WorkspaceMonitor: ObservableObject {
     private let ifThenDefaultsKey = "dayautopsy.bio.ifThen"
     private let acousticCuesDefaultsKey = "dayautopsy.bio.acousticCues"
     private let sleepDebtGateDefaultsKey = "dayautopsy.bio.sleepDebtGate"
+    private let coachingEnabledDefaultsKey = "dayautopsy.coaching.enabled"
+    private let coachingCadenceDefaultsKey = "dayautopsy.coaching.cadence"
     private let mirrorModeDefaultsKey = "dayautopsy.ui.mirrorMode"
     private let sortChronologicalDefaultsKey = "dayautopsy.ui.sortChronological"
     private let driftNudgeDefaultsKey = "dayautopsy.nudge.enabled"
@@ -617,6 +621,11 @@ final class WorkspaceMonitor: ObservableObject {
             ? true
             : defaults.bool(forKey: acousticCuesDefaultsKey)
         self.sleepDebtGateEnabled = defaults.bool(forKey: sleepDebtGateDefaultsKey)
+        self.coachingNotificationsEnabled = defaults.bool(forKey: coachingEnabledDefaultsKey)
+        if let rawCadence = defaults.string(forKey: coachingCadenceDefaultsKey),
+           let parsedCadence = CoachingCadence(rawValue: rawCadence) {
+            self.coachingCadence = parsedCadence
+        }
 
         #if ENABLE_SWIFTDATA
         let schema = Schema([AttentionEvent.self])
@@ -642,6 +651,7 @@ final class WorkspaceMonitor: ObservableObject {
         #endif
 
         loadEvents()
+        CoachingNotificationEngine.shared.configure(monitor: self)
         start()
     }
 
@@ -751,6 +761,25 @@ final class WorkspaceMonitor: ObservableObject {
     func toggleSleepDebtGate() {
         sleepDebtGateEnabled.toggle()
         UserDefaults.standard.set(sleepDebtGateEnabled, forKey: sleepDebtGateDefaultsKey)
+        objectWillChange.send()
+    }
+
+    func setCoachingNotificationsEnabled(_ enabled: Bool) {
+        if enabled {
+            CoachingNotificationEngine.shared.requestAuthorization { [weak self] granted in
+                guard let self else { return }
+                self.coachingNotificationsEnabled = granted
+                UserDefaults.standard.set(granted, forKey: self.coachingEnabledDefaultsKey)
+            }
+        } else {
+            coachingNotificationsEnabled = false
+            UserDefaults.standard.set(false, forKey: coachingEnabledDefaultsKey)
+        }
+    }
+
+    func selectCoachingCadence(_ cadence: CoachingCadence) {
+        coachingCadence = cadence
+        UserDefaults.standard.set(cadence.rawValue, forKey: coachingCadenceDefaultsKey)
         objectWillChange.send()
     }
 
@@ -991,12 +1020,16 @@ final class WorkspaceMonitor: ObservableObject {
         defaults.removeObject(forKey: ifThenDefaultsKey)
         defaults.removeObject(forKey: acousticCuesDefaultsKey)
         defaults.removeObject(forKey: sleepDebtGateDefaultsKey)
+        defaults.removeObject(forKey: coachingEnabledDefaultsKey)
+        defaults.removeObject(forKey: coachingCadenceDefaultsKey)
         activeBlueprint = .medicalExamHighYield
         studyStack = .universal
         nextOpenLoop = ""
         ifThenAnchor = ""
         acousticCuesEnabled = true
         sleepDebtGateEnabled = false
+        coachingNotificationsEnabled = false
+        coachingCadence = .coach
         currentFocusMomentum = 0.0
         currentFocusRunSeconds = 0
         eyeBreakPulse = false
@@ -1213,6 +1246,7 @@ final class WorkspaceMonitor: ObservableObject {
         }
 
         refreshTodayTotals()
+        CoachingNotificationEngine.shared.evaluateIfNeeded(monitor: self)
 
         ticksSinceSave += 1
         if ticksSinceSave >= 10 {

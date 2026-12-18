@@ -803,6 +803,70 @@ struct MirrorDashboardView: View {
             .padding(18)
             .liquidGlassCard(cornerRadius: 20)
 
+            // Bevel-style Smart Coaching Notifications card
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("Coaching Notifications", systemImage: "bell.badge.waveform")
+                        .font(.headline)
+                    Spacer()
+                    let readiness = CoachingNotificationEngine.computeReadinessScore(monitor: monitor)
+                    Text("Readiness \(readiness)% · \(CoachingNotificationEngine.shared.sentCountToday())/\(monitor.coachingCadence.dailyCap) today")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.cyan)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .liquidGlassCapsule(tint: .cyan)
+                }
+
+                Toggle(isOn: Binding(
+                    get: { monitor.coachingNotificationsEnabled },
+                    set: { monitor.setCoachingNotificationsEnabled($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Enable Smart Coaching Pushes")
+                            .font(.callout.weight(.medium))
+                        Text("Native macOS notifications with Start Recovery, NSDR, and +25 MCQ action buttons. Never interrupts active Locked/Deep Flow blocks.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                HStack(spacing: 12) {
+                    Picker("Cadence", selection: Binding(
+                        get: { monitor.coachingCadence },
+                        set: { monitor.selectCoachingCadence($0) }
+                    )) {
+                        ForEach(CoachingCadence.allCases) { cadence in
+                            Text(cadence.rawValue).tag(cadence)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 260)
+
+                    Text(monitor.coachingCadence.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    Button {
+                        if !monitor.coachingNotificationsEnabled {
+                            monitor.setCoachingNotificationsEnabled(true)
+                        }
+                        CoachingNotificationEngine.shared.sendTestBrief(monitor: monitor)
+                    } label: {
+                        Label("Send Test Brief", systemImage: "paperplane")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .liquidGlassButton()
+                }
+            }
+            .padding(18)
+            .liquidGlassCard(cornerRadius: 20)
+
             // App & Data Privacy card
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
