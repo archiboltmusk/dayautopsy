@@ -508,7 +508,7 @@
             <li>All Mac browsers + AFK idle pause</li>
             <li>1-click inline category overrides</li>
           </ul>
-          <a href="https://github.com/archiboltmusk/dayautopsy" class="btn btn-glass">Download Free</a>
+          <a id="downloadFreeBtn" href="https://github.com/archiboltmusk/dayautopsy" class="btn btn-glass">Download Free</a>
         </div>
 
         <div class="glass plan plan-pro" data-lg-glass>
@@ -521,7 +521,7 @@
             <li>30-day local history &amp; PNG Receipt export</li>
             <li>Use <strong>FIRST100</strong> for ₹299 / $9</li>
           </ul>
-          <a href="https://github.com/archiboltmusk/dayautopsy" class="btn btn-primary">Get Pro License</a>
+          <a id="buyProBtn" href="#" class="btn btn-primary">Get Pro License</a>
         </div>
 
         <div class="glass plan" data-lg-glass>
@@ -533,9 +533,10 @@
             <li>Early access to iOS &amp; watchOS betas</li>
             <li>Directly backs indie Mac development</li>
           </ul>
-          <a href="https://github.com/archiboltmusk/dayautopsy" class="btn btn-glass">Back DayAutopsy</a>
+          <a id="buySupporterBtn" href="#" class="btn btn-glass">Back DayAutopsy</a>
         </div>
       </div>
+      <p id="checkoutStatusNote" style="margin-top: 14px; text-align: center; font-size: 12.5px; color: var(--muted);"></p>
     </section>
 
     <footer>
@@ -549,6 +550,31 @@
   </main>
 
   <script type="module">
+    // Paste your live Dodo Payments / Razorpay checkout URLs here before launching:
+    const CHECKOUT_LINKS = {
+      proCheckoutUrl: '',
+      supporterCheckoutUrl: '',
+    };
+    const statusNote = document.getElementById('checkoutStatusNote');
+    [
+      ['buyProBtn', CHECKOUT_LINKS.proCheckoutUrl, 'Pro (₹499 / $12)'],
+      ['buySupporterBtn', CHECKOUT_LINKS.supporterCheckoutUrl, 'Supporter Pack (₹999 / $25)'],
+    ].forEach(([id, url, label]) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      if (url) {
+        btn.href = url;
+        btn.target = '_blank';
+        btn.rel = 'noopener noreferrer';
+      } else {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (statusNote) {
+            statusNote.textContent = `${label} checkout link pending setup — paste your live Dodo Payments / Razorpay URL in CHECKOUT_LINKS.`;
+          }
+        });
+      }
+    });
     // Progressive enhancement via @shulya/liquid-glass (WebGL SDF refraction + fusion).
     // Copy node_modules/@shulya/liquid-glass/dist into ./vendor/liquid-glass/ to enable it;
     // otherwise the CSS backdrop-filter glass fallback stays active automatically.

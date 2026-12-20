@@ -42,9 +42,16 @@ cp -R "${APP_BUNDLE}" "${STAGE_DIR}/"
 ln -s /Applications "${STAGE_DIR}/Applications"
 hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_PATH}"
 
+if [[ "${CODESIGN_IDENTITY}" != "-" && -n "${NOTARY_PROFILE:-}" ]]; then
+  echo "==> Notarizing ${DMG_PATH} (profile: ${NOTARY_PROFILE})..."
+  xcrun notarytool submit "${DMG_PATH}" --keychain-profile "${NOTARY_PROFILE}" --wait
+  xcrun stapler staple "${DMG_PATH}"
+  echo "==> Notarized and stapled ${DMG_PATH}"
+fi
+
 echo "==> Done!"
 echo "    App: ${APP_BUNDLE}"
 echo "    DMG: ${DMG_PATH}"
 if [[ "${CODESIGN_IDENTITY}" == "-" ]]; then
-  echo "    Note: Ad-hoc signed. For notarized distribution, set CODESIGN_IDENTITY='Developer ID Application: ...' and run xcrun notarytool."
+  echo "    Note: Ad-hoc signed. For notarized distribution, set CODESIGN_IDENTITY='Developer ID Application: ...' and NOTARY_PROFILE='<profile>'."
 fi
